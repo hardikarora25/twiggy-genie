@@ -6,6 +6,14 @@ Uvicorn serves `app.main:app` from a single Python 3.12 project. Runtime and tes
 
 `GET /health` reaches `app.main.health` and returns HTTP 200 with `{"status":"ok"}`. The endpoint is a public liveness probe with no database, dataset or network dependencies. Dependency readiness can be measured separately once those services exist.
 
+## PostgreSQL and accounts
+
+- `app.db` opens synchronous SQLAlchemy 2.0 sessions per request using psycopg. The engine is initialized on first database use. Alembic revision `0001` installs the schema.
+- A restaurant has many dishes. `app.seed` checks JSON shape, types, duplicate IDs and references before an atomic upsert keyed by source ID. Menu prices retain the source unit of whole rupees. Profile budgets and order money use integer paise.
+- A user has one profile and can hold multiple auth sessions. Registered accounts use normalized unique email addresses and Argon2id password hashes. Signup and evaluator issuance create the user, profile and first session atomically. Evaluator accounts have no login credentials and start without an address.
+- `app.auth.validate_token` resolves opaque bearer tokens through an indexed digest and checks expiry and revocation. REST uses the result to derive the profile owner. Future MCP handlers can call the same validator with their own request-scoped session. Logout revokes just the presented token.
+- Each owner can have one cart and many orders. Cart lines are unique per cart and dish. Order lines store dish name, quantity and captured unit price. Service-layer owner filtering and checkout behavior are next.
+
 ## Planned request path
 
 ```mermaid
@@ -23,9 +31,8 @@ One Python deployment hosts HTTP routes, the agent and the official MCP ASGI app
 
 ## Entities and boundaries
 
-- Users, profiles and revocable sessions. Derive identity from verified credentials. Include profile city, delivery address, diet, allergens and default budget. Eval users need no extra profile fields.
-- Use the audited v1 JSON as the catalogue import source. Retain restaurant and dish IDs and the `dishes.restaurant_id` relationship. Restaurant records provide coordinates and availability. Dish records provide diet, Jain status, allergens, rupee prices and prep minutes. Keep descriptions as untrusted display data. See the [data audit](docs/DATA.md).
-- Cart, cart lines and revision. Order and order lines preserve an immutable snapshot and server-calculated money in integer paise. Convert rupees at API boundaries. Pending confirmation links owner, cart revision, immutable summary, expiry and consumption state.
+- Keep catalogue descriptions as untrusted display data. See the [data audit](docs/DATA.md).
+- Commerce services must enforce cart and order ownership and preserve order line snapshots. Pending confirmation will link the owner, cart revision, immutable summary, expiry and consumption state.
 - Conversations belong to a user. Track the latest relevant line, unresolved question, active constraints, last shown preview and confirmation stage. Do not treat model output as the authoritative cart.
 
 ## Decisions to verify against data

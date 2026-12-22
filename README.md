@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy Genie is a food-ordering project for India AI Open Round 2 (AI Engineer, Build). The current implementation is a Python 3.12 FastAPI service with a health endpoint. Catalogue import, commerce, authentication, MCP, Genie chat and end-to-end evaluation are pending.
+Twiggy Genie is a food-ordering project for India AI Open Round 2 (AI Engineer, Build). The Python 3.12 FastAPI service has a health endpoint, PostgreSQL catalogue import and bearer authentication. Commerce APIs, MCP, Genie chat and end-to-end evaluation are pending.
 
 ## Run locally
 
@@ -18,23 +18,48 @@ In another terminal, run:
 curl -fsS http://127.0.0.1:8000/health
 ```
 
-Expected response: HTTP 200 with `{"status":"ok"}`. Interactive API docs are at `http://127.0.0.1:8000/docs`.
+Expected response is HTTP 200 with `{"status":"ok"}`. Interactive API docs are at `http://127.0.0.1:8000/docs`.
 
-## Configuration
+## PostgreSQL and configuration
 
-The service starts with defaults and requires no credentials. To override the host or port locally, copy the template to the ignored `.env` file and edit `UVICORN_HOST` and `UVICORN_PORT`. The template sets `127.0.0.1` and `8000`.
+The health endpoint runs with defaults. To use catalogue or account data, start Docker Desktop or another Docker Engine with Compose, then run `cp -n .env.example .env`. Set a strong, unique `POSTGRES_PASSWORD` in the ignored `.env`. Set `DATABASE_URL` to a `postgresql+psycopg` URL using that password, the role `twiggy`, host `127.0.0.1`, port `55432` and database `twiggy_genie`. Use a URL-safe password or percent-encode it in the URL. With an existing PostgreSQL instance, set `DATABASE_URL` for that instance and skip the Docker command.
 
 ```bash
-cp -n .env.example .env
+docker compose up -d --wait postgres
+uv run --locked --env-file .env alembic upgrade head
+uv run --locked --env-file .env python -m app.seed
 uv run --locked --env-file .env uvicorn app.main:app
 ```
 
-For a hosted runtime, set `UVICORN_HOST` and `UVICORN_PORT` in the hosting environment, install with `uv sync --locked --no-dev`, and start with `uv run --locked --no-dev uvicorn app.main:app`.
+Extract the official dataset before seeding. The seed upserts the two JSON files by source ID in one transaction. Running it again on unchanged files keeps the same rows. `--data-dir` overrides the default `data/raw/`.
+
+For a hosted runtime, set `DATABASE_URL`, `UVICORN_HOST` and `UVICORN_PORT` through the host's environment. Install with `uv sync --locked --no-dev` and start with `uv run --locked --no-dev uvicorn app.main:app`. `AUTH_TOKEN_TTL_SECONDS` defaults to 86400.
+
+## Accounts
+
+| Endpoint | Input and result |
+| --- | --- |
+| `POST /api/auth/signup` | Email, password (8–128 characters), address, city, diet, allergens and budget. Returns a token. |
+| `POST /api/auth/login` | Email and password. Returns a new token. |
+| `POST /api/eval/token` | Diet, allergens, city and budget. Returns a token for a fresh evaluator profile each time. |
+| `GET /api/profile` | Bearer token. Returns the current profile. |
+| `PUT /api/profile` | Bearer token plus address, city, diet, allergens and budget. Updates the current profile. |
+| `POST /api/auth/logout` | Bearer token. Revokes that session. |
+
+Send budgets as JSON numbers in rupees with up to two decimal places. Valid diets are `veg`, `jain`, `eggetarian` and `nonveg`. Pass tokens through the `Authorization: Bearer` header.
 
 ## Tests
 
 ```bash
 uv run --locked pytest -q
+```
+
+To run the integration suite, set a separate `TEST_POSTGRES_PASSWORD` in `.env` and configure `TEST_DATABASE_URL` for role `twiggy` on `127.0.0.1:55433`, database `twiggy_genie_test`. Tests use a temporary schema in this dedicated database. Extract the official JSON files for the seed test.
+
+```bash
+docker compose --profile test up -d --wait postgres-test
+uv run --locked --env-file .env pytest -q
+docker compose --profile test stop postgres-test
 ```
 
 ## Dataset and submission
