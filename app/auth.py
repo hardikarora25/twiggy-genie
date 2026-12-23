@@ -218,8 +218,11 @@ def get_profile(session: ActiveSession) -> ProfileResponse:
 
 @router.put("/profile")
 def update_profile(data: AccountProfile, db: Database, session: ActiveSession) -> ProfileResponse:
-    profile = session.user.profile
-    for field, value in data.profile_values().items():
-        setattr(profile, field, value)
+    profile = db.get(Profile, session.user_id, with_for_update=True, populate_existing=True)
+    changes = {key: value for key, value in data.profile_values().items() if getattr(profile, key) != value}
+    if changes:
+        for field, value in changes.items():
+            setattr(profile, field, value)
+        profile.checkout_revision += 1
     db.commit()
     return profile_response(profile)

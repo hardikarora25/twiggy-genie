@@ -6,10 +6,12 @@ from starlette.exceptions import HTTPException
 from app.auth import router as auth_router
 from app.commerce_api import router as commerce_router
 from app.commerce_rules import CommerceError
+from app.order_api import router as order_router
 
 app = FastAPI(title="Twiggy Genie")
 app.include_router(auth_router)
 app.include_router(commerce_router)
+app.include_router(order_router)
 
 
 @app.exception_handler(CommerceError)

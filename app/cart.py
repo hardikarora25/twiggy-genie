@@ -65,6 +65,7 @@ def get_items(db: Session, owner_id: UUID) -> list[tuple[Dish, int]]:
         .where(CartLine.owner_id == owner_id)
         .options(joinedload(Dish.restaurant))
         .order_by(Dish.id)
+        .execution_options(populate_existing=True)
     )
     return [(dish, quantity) for dish, quantity in rows]
 

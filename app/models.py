@@ -15,7 +15,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -109,6 +109,7 @@ class Profile(Base):
     budget_paise: Mapped[int] = mapped_column(BigInteger)
     delivery_lat: Mapped[float | None] = mapped_column(Float)
     delivery_lng: Mapped[float | None] = mapped_column(Float)
+    checkout_revision: Mapped[int] = mapped_column(BigInteger, server_default="0")
 
     user: Mapped[User] = relationship(back_populates="profile")
 
@@ -143,6 +144,24 @@ class CartLine(Base):
     quantity: Mapped[int]
 
 
+class CheckoutConfirmation(Base):
+    __tablename__ = "checkout_confirmations"
+    __table_args__ = (
+        CheckConstraint("stage IN (1, 2)", name="ck_checkout_confirmations_stage"),
+    )
+
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    cart_revision: Mapped[int]
+    profile_revision: Mapped[int] = mapped_column(BigInteger)
+    stage: Mapped[int]
+    summary: Mapped[dict] = mapped_column(JSONB)
+    limits: Mapped[dict] = mapped_column(JSONB)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    invalidated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Order(Base):
     __tablename__ = "orders"
     __table_args__ = (
@@ -151,6 +170,7 @@ class Order(Base):
             name="ck_orders_status",
         ),
         CheckConstraint("total_paise >= 0", name="ck_orders_total"),
+        UniqueConstraint("owner_id", "cart_revision", name="uq_orders_owner_cart_revision"),
         Index("ix_orders_owner_created", "owner_id", "created_at"),
     )
 
@@ -161,6 +181,8 @@ class Order(Base):
     status: Mapped[str] = mapped_column(Text, server_default="PLACED")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cart_revision: Mapped[int | None]
+    summary: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
     lines: Mapped[list[OrderLine]] = relationship(cascade="all, delete-orphan", passive_deletes=True)
 
