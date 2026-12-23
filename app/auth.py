@@ -20,6 +20,7 @@ from pydantic import (
     SecretStr,
     StringConstraints,
     field_validator,
+    model_validator,
 )
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -63,6 +64,21 @@ class EvalProfile(BaseModel):
 
 class AccountProfile(EvalProfile):
     address: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    delivery_lat: float | None = Field(default=None, ge=-90, le=90)
+    delivery_lng: float | None = Field(default=None, ge=-180, le=180)
+
+    @model_validator(mode="after")
+    def coordinates_are_paired(self):
+        if (self.delivery_lat is None) != (self.delivery_lng is None):
+            raise ValueError("Provide both delivery coordinates together.")
+        return self
+
+    def profile_values(self) -> dict:
+        return super().profile_values() | {
+            "address": self.address,
+            "delivery_lat": self.delivery_lat,
+            "delivery_lng": self.delivery_lng,
+        }
 
 
 class Login(BaseModel):
@@ -88,6 +104,8 @@ class ProfileResponse(BaseModel):
     diet: str
     allergens: list[str]
     budget: float
+    delivery_lat: float | None
+    delivery_lng: float | None
 
 
 def profile_response(profile: Profile) -> ProfileResponse:
@@ -98,6 +116,8 @@ def profile_response(profile: Profile) -> ProfileResponse:
         diet=profile.diet,
         allergens=profile.allergens,
         budget=profile.budget_paise / 100,
+        delivery_lat=profile.delivery_lat,
+        delivery_lng=profile.delivery_lng,
     )
 
 
@@ -158,7 +178,7 @@ def signup(data: Signup, db: Database, response: Response) -> TokenResponse:
     user = User(
         email=data.email.lower(),
         password_hash=password_hash.hash(data.password.get_secret_value()),
-        profile=Profile(address=data.address, **data.profile_values()),
+        profile=Profile(**data.profile_values()),
     )
     try:
         return issue_token(db, user, response)
@@ -201,6 +221,5 @@ def update_profile(data: AccountProfile, db: Database, session: ActiveSession) -
     profile = session.user.profile
     for field, value in data.profile_values().items():
         setattr(profile, field, value)
-    profile.address = data.address
     db.commit()
     return profile_response(profile)

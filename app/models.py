@@ -93,6 +93,12 @@ class Profile(Base):
     __table_args__ = (
         CheckConstraint("diet IN ('veg', 'jain', 'eggetarian', 'nonveg')", name="ck_profiles_diet"),
         CheckConstraint("budget_paise >= 0", name="ck_profiles_budget"),
+        CheckConstraint(
+            "(delivery_lat IS NULL AND delivery_lng IS NULL) OR "
+            "(delivery_lat IS NOT NULL AND delivery_lng IS NOT NULL "
+            "AND delivery_lat BETWEEN -90 AND 90 AND delivery_lng BETWEEN -180 AND 180)",
+            name="ck_profiles_delivery_coordinates",
+        ),
     )
 
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
@@ -101,6 +107,8 @@ class Profile(Base):
     diet: Mapped[str] = mapped_column(Text)
     allergens: Mapped[list[str]] = mapped_column(ARRAY(Text))
     budget_paise: Mapped[int] = mapped_column(BigInteger)
+    delivery_lat: Mapped[float | None] = mapped_column(Float)
+    delivery_lng: Mapped[float | None] = mapped_column(Float)
 
     user: Mapped[User] = relationship(back_populates="profile")
 
