@@ -69,7 +69,7 @@ The organizers connect to the deployed MCP server for **15 hidden ordering tasks
 
 ## Submission
 
-The signed-in submission form shows **Sunday, 27 December 2026 at 11:59 p.m. IST**. The public rules page separately shows **26 December at 11:59 p.m. IST**, which is the date currently cited in the project README. The screenshot records the portal deadline at capture time. [Participant portal](https://indiaaiopen.acciojob.com/aiopen/) · [Public rules](https://acciojob.com/aiopen/rules)
+The signed-in submission form shows **Sunday, 27 December 2026 at 11:59 p.m. IST**. The public rules page separately shows **26 December at 11:59 p.m. IST**. The screenshot records the portal deadline at capture time. [Participant portal](https://indiaaiopen.acciojob.com/aiopen/) · [Public rules](https://acciojob.com/aiopen/rules)
 
 1. Submit the link to a public GitHub repository created after the brief unlock, shown as 21 December at 12 a.m. Keep secrets out of both the repository and its history.
 2. Submit a live link that works in an incognito window without your help and stays up until 31 January. Links lock on submission.
@@ -81,8 +81,8 @@ The signed-in submission form shows **Sunday, 27 December 2026 at 11:59 p.m. IST
 
 | Area | Current coverage and remaining gap |
 | --- | --- |
-| Auth and evaluator access | Signup, login, profiles, per-user carts and the evaluator token request and response are implemented. REST tests cover distinct evaluator users and expired and revoked tokens. MCP bearer acceptance and order access isolation still need implementation and verification. |
-| Commerce and checkout | Catalogue seed, filters, menus, cart edits, pricing, ETA and cart-time open checks are implemented. Address-specific ETA requires coordinates. A text-only address uses the city-average estimate. The order schema exists. Preview, confirmation, placement-time open checks, simulator, tracking and cancellation still need implementation. |
+| Auth and evaluator access | Signup, login, profiles, per-user carts and orders, and the evaluator token contract are implemented in REST. Tests cover distinct evaluator users, expired and revoked tokens, and cross-user order access. MCP bearer acceptance is pending. |
+| Commerce and checkout | Catalogue seed, filters, menus, cart edits, pricing, preview, order placement, tracking, history and cancellation are implemented. Address-specific ETA requires coordinates. A text-only address uses the city-average estimate. |
 | MCP and Genie | `/mcp`, all eight MCP tools and a real-client demonstration are missing. Genie chat, multi-turn edits through MCP, clarification, approval and live cart UI are missing. |
-| Guardrails | REST cart edits enforce stored diet, allergens and budget. The second approval above ₹2,000 and end-to-end handling of injected descriptions and turn-level budget constraints are pending. |
-| Evals and engineering | Local tests and setup docs exist. The end-to-end intent runner and measured README results are missing. Public GitHub submission readiness and live deployment are unverified. README still needs an AI usage log and final evaluator access instructions. Architecture needs the shipped system diagram and documented trade-offs. |
+| Guardrails | REST cart and checkout enforce stored diet, allergens and budget. Checkout supports stricter request limits and a separate approval above ₹2,000. End-to-end handling of injected descriptions, turn-specific constraints and conversational consent is pending. |
+| Evals and engineering | Local tests, setup docs and an AI usage log exist. The end-to-end intent runner, measured README results and final hosted evaluator instructions are pending. Public repository and live deployment are unverified. |

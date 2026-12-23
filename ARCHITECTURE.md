@@ -8,7 +8,7 @@ Uvicorn serves `app.main:app` from a single Python 3.12 project. Runtime and tes
 
 ## PostgreSQL and accounts
 
-- `app.db` opens synchronous SQLAlchemy 2.0 sessions per request using psycopg. The engine is initialized on first database use. Alembic revision `0001` installs the schema, and `0002` adds optional paired delivery coordinates to existing profiles.
+- `app.db` opens synchronous SQLAlchemy 2.0 sessions per request using psycopg. Alembic revision `0001` installs the schema, `0002` adds profile delivery coordinates, and `0003` adds checkout confirmations, profile revision and order snapshots.
 - A restaurant has many dishes. `app.seed` checks JSON shape, types, duplicate IDs and references before an atomic upsert keyed by source ID. Menu prices retain the source unit of whole rupees. Profile budgets and order money use integer paise.
 - A user has one profile and can hold multiple auth sessions. Registered accounts use normalized unique email addresses and Argon2id password hashes. Signup and evaluator issuance create the user, profile and first session atomically. Evaluator accounts have no login credentials and start without an address.
 - `app.auth.validate_token` resolves opaque bearer tokens through an indexed digest and checks expiry and revocation. REST uses the result to derive the profile owner. Future MCP handlers can call the same validator with their own request-scoped session. Logout revokes just the presented token.
@@ -19,6 +19,14 @@ Uvicorn serves `app.main:app` from a single Python 3.12 project. Runtime and tes
 `app.commerce_api` authenticates the request, resolves the owner from the bearer session and delegates to `app.catalogue` or `app.cart`. Services accept a database session and a clock value. Cart writes use row locks and commit in the REST route. Profile locks serialize cart increases with profile edits, and owner-keyed cart locks protect line updates and revisions. The API takes dish IDs, while the authenticated owner determines every cart lookup.
 
 `app.catalogue` loads one city's catalogue and checks qualifying dishes together, so a fast expensive dish and a slow cheap dish cannot jointly satisfy a search. `app.commerce_rules` centralizes diet, allergen labels, IST opening hours and delivery estimates. ETA uses address coordinates when supplied and a city average otherwise. The calculation uses the longest prep time for a cart plus one trip. Prices are computed in paise. Charges and discounts are zero under the available requirements. See [API reference](docs/API.md).
+
+## Checkout and orders
+
+`app.order_api` passes the authenticated owner and a clock into `app.orders`. A preview stores a digest of the opaque approval ID, the owner, cart and profile revisions, quote, limits and expiry. Issuing a new preview supersedes the previous pending approval. Profile updates increment the checkout revision only when values change.
+
+Order placement locks the profile and cart, then validates the owner-scoped confirmation and locks the quoted catalogue rows against concurrent updates. It rechecks current policies and compares the rebuilt quote with the stored preview. For a high-value order, stage one consumes its ID and issues a distinct stage-two ID with the original deadline. Final placement consumes the ID, persists the approved snapshot and line prices, and clears the cart in one transaction. The unique owner and cart revision constraint backs up serialization.
+
+Order tracking derives status from placement time and captured prep and travel intervals. This avoids a background worker and uses the same clock for history, tracking and cancellation. Cancellation is persisted and terminal. The address, price, preparation interval and ETA displayed in order history come from the placement snapshot. REST clients and future Genie clients each collect actual consent before sending a confirmation ID. The backend enforces sequencing and expiry.
 
 ## Planned request path
 
@@ -38,15 +46,14 @@ One Python deployment hosts HTTP routes, the agent and the official MCP ASGI app
 ## Entities and boundaries
 
 - Keep catalogue descriptions as untrusted display data. See the [data audit](docs/DATA.md).
-- Order services must enforce ownership and preserve order line snapshots. Pending confirmation will link the owner, cart revision, immutable summary, expiry and consumption state.
+- Order access and cancellation are owner-scoped. Checkout snapshots capture the quoted cart and delivery destination.
 - Conversations belong to a user. Track the latest relevant line, unresolved question, active constraints, last shown preview and confirmation stage. Do not treat model output as the authoritative cart.
 
 ## Decisions to verify against data
 
 1. Extend established catalogue and cart rules to turn-specific restrictions when Genie is implemented. Never weaken a stored allergy or diet. An explicit spending cap covers the whole order. Define how a new explicit budget interacts with the profile budget. Treat “under 300” as strict and “up to 300” as inclusive.
 2. Use add_to_cart with a backward-compatible default add operation and explicit set/remove/replace operations if allowed by the competition contract. An edit invalidates a previous preview. Recheck ownership, restrictions, price, availability, budget and version immediately before checkout.
-3. On preview, return an opaque short-lived ID and a priced summary. Genie shows this and waits for an explicit affirmative in a later user turn. Only the controller may submit the pending ID. Above ₹2,000, the first place attempt should request an additional confirmation and create no order. Use a separate short-lived challenge for the second approval. Keep the same tool name. Reject a first-call shortcut. The bare MCP server can verify the protocol sequence, while Genie must tie approvals to actual user turns. An external client is responsible for collecting real consent.
-4. Consume approval and insert one order atomically. Lock or conditionally update the appropriate records. Enforce uniqueness for duplicate requests. Simulate progress from persisted timestamps and an injectable clock. Record cancellation as terminal and document its cutoff.
+3. Genie must display the current summary and wait for an explicit affirmative in a later turn. Above ₹2,000, it must display the second approval request and wait for a separate affirmative. The controller submits the pending server-generated ID after the corresponding user turn.
 
 ## Evidence to add
 

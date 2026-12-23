@@ -56,3 +56,21 @@ Errors include `error.code` and `error.message`. The `detail` field carries the 
 | 404 | `restaurant_not_found`, `dish_not_found`, `cart_item_not_found`, `profile_not_found`. |
 | 409 | `mixed_restaurants`, `outside_delivery_city`, `restaurant_closed`, `diet_conflict`, `allergen_conflict`, `budget_exceeded`. |
 | 422 | `validation_error`, `invalid_quantity`, `unknown_allergen`. |
+
+## Checkout and orders
+
+| Method and path | Behavior |
+| --- | --- |
+| `POST /api/checkout/preview` | Return the priced order summary, ETA, confirmation ID, expiry and whether the order requires two approvals. An empty body uses the profile limits. |
+| `POST /api/orders` | Submit `{"confirmation_id":"…"}` after approving a preview. Returns 201 with the order, or 202 with `status: "additional_confirmation_required"`, the summary and a distinct second confirmation ID. |
+| `GET /api/orders` | Return the authenticated owner's orders newest first. Accepts `limit` (default 25, maximum 100) and `offset` (default 0). |
+| `GET /api/orders/{order_id}` | Return the stored summary and current simulated status for the authenticated owner's order. |
+| `POST /api/orders/{order_id}/cancel` | Cancel an order in `PLACED` or `ACCEPTED`. Repeating cancellation returns the same cancelled order. |
+
+Preview accepts optional `diet`, `exclude_allergens`, `max_total_paise` and `max_eta_minutes`. These limits only narrow the profile rules and remain bound to the confirmation. Each successful preview replaces the previous pending confirmation. Cart and profile edits invalidate earlier confirmations even if the prior values are restored. Placement rechecks current prices, ETA, serviceability, hours, diet, allergens and budget. Changes that affect the priced preview require a fresh preview. A successful placement clears the cart.
+
+Confirmation IDs are single-use and expire five minutes after preview. For a total strictly over ₹2,000, display the renewed summary from the 202 response and collect a separate explicit approval before sending the new ID to the same placement endpoint. The second ID expires at the original deadline. The server enforces the two requests. The client is responsible for obtaining actual user consent for each request.
+
+The simulator derives status from the recorded placement time. It accepts at 30 seconds, starts prep at 60 seconds, dispatches after the captured prep interval and delivers after the captured travel interval with a one-minute minimum for the delivery stage. Cancellation is terminal. Order history uses the confirmed names, prices, address and ETA even after the live catalogue or profile changes.
+
+Checkout errors use `confirmation_required` (422), `confirmation_not_found` (404), `confirmation_expired` (410), `confirmation_used` and `confirmation_stale` (409). Other checkout conflicts include `empty_cart`, `eta_exceeded`, and the cart safety and delivery codes above. Order lookup and cancellation use `order_not_found` (404) and `cancellation_closed` (409).

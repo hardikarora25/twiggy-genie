@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy Genie is a food-ordering project for India AI Open Round 2 (AI Engineer, Build). The Python 3.12 FastAPI service has bearer authentication, a PostgreSQL catalogue, and REST APIs for restaurant search, menus, dish search and owner-scoped carts. Checkout, MCP, Genie chat and end-to-end evaluation are pending.
+Twiggy Genie is a food-ordering project for India AI Open Round 2 (AI Engineer, Build). The Python 3.12 FastAPI service has bearer authentication, a PostgreSQL catalogue, and REST APIs for search, menus, carts, checkout and order tracking. MCP, Genie chat and end-to-end intent evaluation are pending.
 
 ## Run locally
 
@@ -52,6 +52,8 @@ Send budgets as JSON numbers in rupees with up to two decimal places. Valid diet
 
 Use `GET /api/restaurants`, `GET /api/restaurants/{restaurant_id}/menu` and `GET /api/dishes` to browse using your delivery city and dietary profile. Use `/api/cart` and `/api/cart/items` to manage your cart. The cart enforces restaurant hours, dietary and allergen restrictions, and the profile budget. See [API reference](docs/API.md) for parameters, response fields, pricing and ETA rules.
 
+Create a preview with `POST /api/checkout/preview` and submit its ID to `POST /api/orders` only after approval. A total over ₹2,000 returns a new ID and requires separate approval. Orders can be listed, tracked or cancelled before preparation. See [checkout API](docs/API.md#checkout-and-orders).
+
 ## Tests
 
 ```bash
@@ -70,4 +72,6 @@ docker compose --profile test stop postgres-test
 
 Extract the official Twiggy Genie v1 files from the India AI Open Round 2 portal into `data/raw/`. The directory is Git-ignored. The health endpoint runs independently of the data. See the [schema audit](docs/DATA.md), [competition checklist](docs/BRIEF.md), [architecture](ARCHITECTURE.md) and [evaluation plan](docs/EVALS.md).
 
-The organizer's published rules list a 26 December deadline at 11:59 p.m. IST. Round 2 requires a fresh repository, a live link, a short project summary and an AI walkthrough. Confirm the active deadline in the participant portal. [India AI Open rules](https://acciojob.com/aiopen/rules)
+Round 2 requires a fresh public repository, a live link, a short project summary and an AI walkthrough. The signed-in form screenshot shows 27 December at 11:59 p.m. IST. The public rules list 26 December at the same time. [Competition brief](docs/BRIEF.md#submission) · [Public rules](https://acciojob.com/aiopen/rules)
+
+See the [AI usage log](docs/AI_USAGE.md) for the development assistance and checks recorded so far.
