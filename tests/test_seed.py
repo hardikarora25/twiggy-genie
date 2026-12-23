@@ -12,7 +12,7 @@ from app.seed import seed_catalogue
 DATA = Path(__file__).resolve().parents[1] / "data" / "raw"
 
 
-def test_official_catalogue_import_is_exact_and_repeatable(test_engine, tmp_path):
+def test_official_catalogue_import_is_exact_and_repeatable(test_engine, tmp_path, client):
     if not all((DATA / name).is_file() for name in ("restaurants.json", "dishes.json")):
         pytest.skip("Extract the official restaurant and dish JSON files to data/raw.")
     tables = (Restaurant.__table__, Dish.__table__)
@@ -31,6 +31,17 @@ def test_official_catalogue_import_is_exact_and_repeatable(test_engine, tmp_path
             by_id = {row["id"]: row for row in rows}
             if not all(by_id.get(row["id"]) == row for row in originals[table.name]):
                 pytest.fail(f"Imported {table.name} values differ from the official data.")
+
+    official_restaurant = next(row for row in originals["restaurants"] if row["id"] == "R001")
+    token = client.post("/api/eval/token", json={
+        "diet": "nonveg", "allergens": [], "city": official_restaurant["city"], "budget": 500,
+    })
+    assert token.status_code == 200
+    menu = client.get("/api/restaurants/R001/menu", headers={"Authorization": f"Bearer {token.json()['token']}"})
+    assert menu.status_code == 200
+    assert {dish["id"] for dish in menu.json()["dishes"]} == {
+        row["id"] for row in originals["dishes"] if row["restaurant_id"] == "R001"
+    }
 
     restaurants = originals["restaurants"]
     dishes = originals["dishes"]

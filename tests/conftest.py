@@ -12,7 +12,7 @@ from app.db import get_db, make_engine, postgres_url
 from app.main import app
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture
 def test_engine():
     value = os.getenv("TEST_DATABASE_URL")
     if not value:

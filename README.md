@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy Genie is a food-ordering project for India AI Open Round 2 (AI Engineer, Build). The Python 3.12 FastAPI service has a health endpoint, PostgreSQL catalogue import and bearer authentication. Commerce APIs, MCP, Genie chat and end-to-end evaluation are pending.
+Twiggy Genie is a food-ordering project for India AI Open Round 2 (AI Engineer, Build). The Python 3.12 FastAPI service has bearer authentication, a PostgreSQL catalogue, and REST APIs for restaurant search, menus, dish search and owner-scoped carts. Checkout, MCP, Genie chat and end-to-end evaluation are pending.
 
 ## Run locally
 
@@ -47,6 +47,10 @@ For a hosted runtime, set `DATABASE_URL`, `UVICORN_HOST` and `UVICORN_PORT` thro
 | `POST /api/auth/logout` | Bearer token. Revokes that session. |
 
 Send budgets as JSON numbers in rupees with up to two decimal places. Valid diets are `veg`, `jain`, `eggetarian` and `nonveg`. Pass tokens through the `Authorization: Bearer` header.
+
+## Commerce API
+
+Use `GET /api/restaurants`, `GET /api/restaurants/{restaurant_id}/menu` and `GET /api/dishes` to browse using your delivery city and dietary profile. Use `/api/cart` and `/api/cart/items` to manage your cart. The cart enforces restaurant hours, dietary and allergen restrictions, and the profile budget. See [API reference](docs/API.md) for parameters, response fields, pricing and ETA rules.
 
 ## Tests
 
