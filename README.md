@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy Genie is a food-ordering project for India AI Open Round 2 (AI Engineer, Build). The Python 3.12 FastAPI service has bearer authentication, a PostgreSQL catalogue, and REST APIs for search, menus, carts, checkout and order tracking. MCP, Genie chat and end-to-end intent evaluation are pending.
+Twiggy Genie is a food-ordering project for India AI Open Round 2 (AI Engineer, Build). The Python 3.12 FastAPI service exposes a PostgreSQL catalogue, carts, checkout and simulated orders through REST and eight authenticated MCP tools. Genie chat and end-to-end intent evaluation are pending.
 
 ## Run locally
 
@@ -48,6 +48,25 @@ For a hosted runtime, set `DATABASE_URL`, `UVICORN_HOST` and `UVICORN_PORT` thro
 
 Send budgets as JSON numbers in rupees with up to two decimal places. Valid diets are `veg`, `jain`, `eggetarian` and `nonveg`. Pass tokens through the `Authorization: Bearer` header.
 
+## MCP access for judges
+
+Start the seeded application with the PostgreSQL configuration above. Use the same base URL for the token request and the MCP server. Locally the base URL is `http://127.0.0.1:8000`. For a hosted server set `MCP_PUBLIC_HOST` to its public hostname, including a port if present, and forward the original Host and Authorization headers.
+
+1. In `/docs`, select `POST /api/eval/token`, click **Try it out** and execute the JSON below. Each call creates a fresh user. Copy the response's `token` value privately.
+2. In MCP Inspector select **Streamable HTTP** and enter `http://127.0.0.1:8000/mcp` or the deployed base URL followed by `/mcp`. Add the header `Authorization: Bearer <token>` and connect.
+3. List tools, call `search_restaurants` with `{}`, then pass a returned ID to `get_menu` as `restaurant_id`. Follow the [eight tool contracts](docs/API.md#mcp-tools) for checkout. Display each preview and collect the user's approval before calling `place_order`.
+
+```json
+{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}
+```
+
+The included official Python SDK client obtains its own fresh evaluator credential. The first command checks initialization, discovery, search, menu and an empty cart. The second also adds an item and asks before placing, tracking and cancelling a simulated order. It requires an open restaurant. Set `--base-url` to the application root for a remote run.
+
+```bash
+uv run --locked python scripts/mcp_smoke.py
+uv run --locked python scripts/mcp_smoke.py --checkout
+```
+
 ## Commerce API
 
 Use `GET /api/restaurants`, `GET /api/restaurants/{restaurant_id}/menu` and `GET /api/dishes` to browse using your delivery city and dietary profile. Use `/api/cart` and `/api/cart/items` to manage your cart. The cart enforces restaurant hours, dietary and allergen restrictions, and the profile budget. See [API reference](docs/API.md) for parameters, response fields, pricing and ETA rules.
@@ -60,7 +79,7 @@ Create a preview with `POST /api/checkout/preview` and submit its ID to `POST /a
 uv run --locked pytest -q
 ```
 
-To run the integration suite, set a separate `TEST_POSTGRES_PASSWORD` in `.env` and configure `TEST_DATABASE_URL` for role `twiggy` on `127.0.0.1:55433`, database `twiggy_genie_test`. Tests use a temporary schema in this dedicated database. Extract the official JSON files for the seed test.
+To run the integration suite, set a separate `TEST_POSTGRES_PASSWORD` in `.env` and configure `TEST_DATABASE_URL` for role `twiggy` on `127.0.0.1:55433`, database `twiggy_genie_test`. Tests use a temporary schema in this dedicated database. Extract the official JSON files for the seed and SDK smoke tests. MCP tests start Uvicorn on a temporary loopback port.
 
 ```bash
 docker compose --profile test up -d --wait postgres-test

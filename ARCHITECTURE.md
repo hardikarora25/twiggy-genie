@@ -11,7 +11,7 @@ Uvicorn serves `app.main:app` from a single Python 3.12 project. Runtime and tes
 - `app.db` opens synchronous SQLAlchemy 2.0 sessions per request using psycopg. Alembic revision `0001` installs the schema, `0002` adds profile delivery coordinates, and `0003` adds checkout confirmations, profile revision and order snapshots.
 - A restaurant has many dishes. `app.seed` checks JSON shape, types, duplicate IDs and references before an atomic upsert keyed by source ID. Menu prices retain the source unit of whole rupees. Profile budgets and order money use integer paise.
 - A user has one profile and can hold multiple auth sessions. Registered accounts use normalized unique email addresses and Argon2id password hashes. Signup and evaluator issuance create the user, profile and first session atomically. Evaluator accounts have no login credentials and start without an address.
-- `app.auth.validate_token` resolves opaque bearer tokens through an indexed digest and checks expiry and revocation. REST uses the result to derive the profile owner. Future MCP handlers can call the same validator with their own request-scoped session. Logout revokes just the presented token.
+- `app.auth.validate_token` resolves opaque bearer tokens through an indexed digest and checks expiry and revocation. REST and MCP derive the owner from this validator. Logout revokes just the presented token.
 - Each owner can have one cart and many orders. Cart lines are unique per cart and dish. Order lines store dish name, quantity and captured unit price.
 
 ## Commerce services
@@ -28,7 +28,15 @@ Order placement locks the profile and cart, then validates the owner-scoped conf
 
 Order tracking derives status from placement time and captured prep and travel intervals. This avoids a background worker and uses the same clock for history, tracking and cancellation. Cancellation is persisted and terminal. The address, price, preparation interval and ETA displayed in order history come from the placement snapshot. REST clients and future Genie clients each collect actual consent before sending a confirmation ID. The backend enforces sequencing and expiry.
 
-## Planned request path
+## MCP transport
+
+`app.main` registers an ASGI route at `/mcp`. Each FastAPI lifespan starts and closes its own official Python SDK Streamable HTTP session manager. Stateless JSON transport supports independent clients without shared protocol sessions. Host and origin validation accepts loopback and an optional configured public host.
+
+`app.mcp_server` authenticates each HTTP request and puts the verified owner UUID in its ASGI scope. The SDK request context carries that identity into the tool handler. Each call validates its arguments, runs the synchronous commerce service in a worker thread with a fresh database transaction and serializes the typed result. Failures roll back changes and return structured errors. This adds an authentication lookup per request and lets logout take effect on the next request.
+
+The menu adapter omits restaurant descriptions. All other returned text is untrusted display data. Clients must collect separate user approval after every checkout prompt. The server enforces the existing expiring, single-use confirmation sequence. [MCP contracts](docs/API.md#mcp-tools)
+
+## Request path including planned Genie client
 
 ```mermaid
 flowchart TD

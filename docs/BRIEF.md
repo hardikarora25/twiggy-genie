@@ -81,8 +81,8 @@ The signed-in submission form shows **Sunday, 27 December 2026 at 11:59 p.m. IST
 
 | Area | Current coverage and remaining gap |
 | --- | --- |
-| Auth and evaluator access | Signup, login, profiles, per-user carts and orders, and the evaluator token contract are implemented in REST. Tests cover distinct evaluator users, expired and revoked tokens, and cross-user order access. MCP bearer acceptance is pending. |
+| Auth and evaluator access | Signup, login, profiles, per-user carts and orders, and the evaluator token contract are implemented. REST and MCP tests cover distinct evaluator users, expired and revoked tokens, and cross-user order access. |
 | Commerce and checkout | Catalogue seed, filters, menus, cart edits, pricing, preview, order placement, tracking, history and cancellation are implemented. Address-specific ETA requires coordinates. A text-only address uses the city-average estimate. |
-| MCP and Genie | `/mcp`, all eight MCP tools and a real-client demonstration are missing. Genie chat, multi-turn edits through MCP, clarification, approval and live cart UI are missing. |
-| Guardrails | REST cart and checkout enforce stored diet, allergens and budget. Checkout supports stricter request limits and a separate approval above ₹2,000. End-to-end handling of injected descriptions, turn-specific constraints and conversational consent is pending. |
+| MCP and Genie | All eight tools at `/mcp` are tested locally with the official Python SDK over HTTP. Genie chat, multi-turn edits through MCP, clarification, conversational approval and live cart UI are pending. |
+| Guardrails | REST and MCP enforce stored diet, allergens and budget. Checkout supports stricter request limits and a separate approval above ₹2,000. The MCP menu omits free-form descriptions. End-to-end agent handling of untrusted text, turn-specific constraints and consent is pending. |
 | Evals and engineering | Local tests, setup docs and an AI usage log exist. The end-to-end intent runner, measured README results and final hosted evaluator instructions are pending. Public repository and live deployment are unverified. |
