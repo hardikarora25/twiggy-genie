@@ -48,6 +48,8 @@ class CartInput(EmptyInput):
     dish_id: str = Field(min_length=1, max_length=100)
     quantity: int = Field(default=1, strict=True, ge=1, le=cart.MAX_QUANTITY)
     action: Literal["add", "set", "remove"] = "add"
+    replace_dish_id: str | None = Field(default=None, min_length=1, max_length=100)
+    limits: orders.CheckoutLimits | None = None
 
 
 class PlacementInput(EmptyInput):
@@ -96,7 +98,8 @@ TOOLS = {
     "add_to_cart": Tool(
         CartInput, cart.CartView,
         "Add a dish by ID, set its quantity, or remove it. Default action is add. "
-        "Removal ignores quantity. Returns the updated cart with money in paise.",
+        "Removal ignores quantity. To swap, add the new dish with replace_dish_id set to the old ID. "
+        "Optional limits apply to the resulting cart. Returns cart money in paise.",
     ),
     "view_cart": Tool(EmptyInput, cart.CartView, "Read your cart, INR totals in paise and ETA in minutes."),
     "preview_order": Tool(
@@ -129,7 +132,17 @@ def execute_tool(session: Session, owner_id: UUID, name: str, data: BaseModel) -
         # Narrow the response to exclude free-form restaurant descriptions.
         return MenuResult(restaurant=menu.restaurant, dishes=menu.dishes)
     if isinstance(data, CartInput):
-        return cart.change_item(session, owner_id, data.dish_id, data.quantity, commerce_now(), action=data.action)
+        now = commerce_now()
+        if data.replace_dish_id:
+            if data.action != "add" or data.dish_id == data.replace_dish_id:
+                raise CommerceError(422, "invalid_swap", "Add a different replacement dish.")
+            cart.change_item(session, owner_id, data.replace_dish_id, 1, now, action="remove")
+        result = cart.change_item(session, owner_id, data.dish_id, data.quantity, now, action=data.action)
+        if data.limits and data.action != "remove":
+            # Failure rolls back the entire edit, including any removal in a swap.
+            orders.build_summary(session, session.get(Profile, owner_id), cart.get_items(session, owner_id),
+                                 data.limits, now)
+        return result
     if name == "view_cart":
         return cart.cart_view(session, session.get(Profile, owner_id), commerce_now(), lock=True)
     if isinstance(data, orders.CheckoutLimits):

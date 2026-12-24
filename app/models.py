@@ -23,6 +23,17 @@ class Base(DeclarativeBase):
     pass
 
 
+class Conversation(Base):
+    __tablename__ = "conversations"
+
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    turns: Mapped[list] = mapped_column(JSONB)
+    limits: Mapped[dict] = mapped_column(JSONB)
+    pending: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    lease: Mapped[UUID | None]
+    busy_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Restaurant(Base):
     __tablename__ = "restaurants"
     __table_args__ = (
