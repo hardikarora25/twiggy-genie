@@ -5,6 +5,7 @@ from starlette.exceptions import HTTPException
 from starlette.routing import Route
 
 from app.auth import router as auth_router
+from app.chat_api import router as chat_router
 from app.commerce_api import router as commerce_router
 from app.commerce_rules import CommerceError
 from app.mcp_server import MCPRoute, lifespan
@@ -13,6 +14,7 @@ from app.order_api import router as order_router
 app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
 app.router.routes.append(Route("/mcp", MCPRoute(), methods=["GET", "POST", "DELETE"]))
 app.include_router(auth_router)
+app.include_router(chat_router)
 app.include_router(commerce_router)
 app.include_router(order_router)
 
