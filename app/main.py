@@ -1,5 +1,8 @@
+import os
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 from starlette.routing import Route
@@ -12,6 +15,15 @@ from app.mcp_server import MCPRoute, lifespan
 from app.order_api import router as order_router
 
 app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
+cors_origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()]
+if cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
 app.router.routes.append(Route("/mcp", MCPRoute(), methods=["GET", "POST", "DELETE"]))
 app.include_router(auth_router)
 app.include_router(chat_router)

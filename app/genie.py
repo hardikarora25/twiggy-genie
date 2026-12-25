@@ -61,6 +61,7 @@ class Turn:
         self.emit = emit
         self.events = []
         self.cart = None
+        self.restaurants = []
         self.menu = {}
         self.answer = {}
         self.usage = {}
@@ -75,7 +76,7 @@ class Turn:
     @property
     def result(self):
         return {
-            **self.answer, "events": self.events, "cart": self.cart,
+            **self.answer, "events": self.events, "cart": self.cart, "restaurants": self.restaurants,
             "limits": self.limits.model_dump(), "usage": self.usage,
         }
 
@@ -177,6 +178,8 @@ class Turn:
             if not re.fullmatch(r"(?:please )?(?:cancel|रद्द करो) (?:my )?(?:order )?" + str(data.order_id), self.text):
                 raise CommerceError(409, "cancel_denied", "To cancel, type cancel followed by the order ID.")
         value = await self.call(name, args)
+        if name == "search_restaurants":
+            self.restaurants = value["restaurants"]
         if name == "get_menu":
             value["dishes"] = [d for d in value["dishes"] if self.allowed(d)]
             for dish in value["dishes"]:

@@ -30,6 +30,20 @@ def history(session: ActiveSession, database: Database, response: Response):
             "pending_preview_id": row.pending["preview_id"] if row and row.pending else None}
 
 
+@router.post("/new")
+def new_chat(session: ActiveSession, database: Database, response: Response):
+    row = database.get(Conversation, session.user_id, with_for_update=True)
+    if row and row.busy_until and row.busy_until > datetime.now(UTC):
+        raise CommerceError(409, "conversation_busy", "Wait for the current reply before starting a new chat.")
+    if row:
+        row.turns = []
+        row.limits = {}
+        row.pending = None
+        database.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return {"turns": [], "limits": {}, "pending_preview_id": None}
+
+
 def reserve(request: Message, session: ActiveSession, database: Database, credentials: Credentials):
     owner = session.user_id
     profile = session.user.profile
@@ -58,9 +72,11 @@ def save(owner, lease, turn):
         row.lease = row.busy_until = None
         record = {"message": turn.request.message, "created_at": datetime.now(UTC).isoformat(),
                   "events": turn.events, "limits": turn.limits.model_dump(), "reply": turn.answer["reply"]}
-        for key in ("options", "error", "preview"):
+        for key in ("options", "restaurants", "error", "preview"):
             if key in turn.answer:
                 record[key] = turn.answer[key]
+        if turn.restaurants:
+            record["restaurants"] = turn.restaurants
         if "order" in turn.answer:
             record["order_id"] = turn.answer["order"]["id"]
         row.turns = [*row.turns[-49:], record]
