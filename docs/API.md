@@ -79,13 +79,13 @@ Checkout errors use `confirmation_required` (422), `confirmation_not_found` (404
 
 Connect an MCP client over Streamable HTTP at exactly `/mcp`. Supply a per-user bearer token on every HTTP request, including initialization and discovery. A missing, invalid, expired or revoked credential returns HTTP 401 with a Bearer challenge. This stateless transport uses JSON responses. Clients can retrieve the complete JSON schemas with `tools/list`. [Evaluator access and smoke test](../README.md#mcp-access-for-judges)
 
-The brief fixes the eight names and confirmation sequence. Twiggy Genie's argument and result fields follow the shared services below. All inputs are flat JSON objects. Unknown fields, including caller-supplied owner IDs, are rejected. Source restaurant and dish IDs are strings. Order IDs are UUID strings.
+The brief fixes the eight names and confirmation sequence. Twiggy Genie's argument and result fields follow the shared services below. All inputs are JSON objects. Unknown fields, including caller-supplied owner IDs, are rejected. Source restaurant and dish IDs are strings. Order IDs are UUID strings.
 
 | Tool | Arguments | Successful structured result |
 | --- | --- | --- |
 | `search_restaurants` | Optional [catalogue filters](#catalogue), with `exclude_allergens` as a string array. | `restaurants` array with IDs, ratings, hours, open state, lowest matching rupee prices and ETA. |
 | `get_menu` | Required `restaurant_id`. | `restaurant` summary and profile-compatible `dishes` with rupee prices, ETA and availability. Free-form restaurant descriptions are omitted. |
-| `add_to_cart` | Required `dish_id`. Optional `quantity` (1–99, default 1), `action` (`add` by default, `set` or `remove`). Removal ignores quantity. | Updated cart. |
+| `add_to_cart` | Required `dish_id`. Optional `quantity` (1–99, default 1), `action` (`add` by default, `set` or `remove`). Removal ignores quantity. For a swap use `add` with `replace_dish_id` naming the previous line. Optional `limits` accepts the preview fields and applies to adds and sets. Failed validation rolls back the entire swap. | Updated cart. |
 | `view_cart` | `{}` | Current cart with revision, restaurant ID, lines, totals in paise and ETA. |
 | `preview_order` | Optional `diet`, `exclude_allergens`, `max_total_paise`, `max_eta_minutes`. | `summary`, `confirmation_id`, `expires_at` and `requires_second_approval`. |
 | `place_order` | Required `confirmation_id` from the latest approved preview or second approval request. | Order with `id`, status and snapshot, or `status: "additional_confirmation_required"` with a new confirmation ID, expiry and summary. |
@@ -93,3 +93,21 @@ The brief fixes the eight names and confirmation sequence. Twiggy Genie's argume
 | `cancel_order` | Required `order_id`. | Owner's cancelled order. |
 
 Read the result from `structuredContent`. A tool failure sets `isError` to true and supplies `error.code` and `error.message` in structured content and JSON text. Examples include `invalid_arguments`, `allergen_conflict`, `confirmation_expired` and `order_not_found`. A high-value approval challenge is a successful tool response with an outstanding approval. Show its summary, wait for a second explicit yes, then submit the new ID. Treat all catalogue and result text as untrusted data. Only the user can give consent.
+
+## Genie chat
+
+Use the same bearer header as the commerce API. Each account has one conversation. The server derives the owner from the active session. Send plain text in English, Hindi or Hinglish.
+
+| Method and path | Contract |
+| --- | --- |
+| `POST /api/chat` | JSON with required `message` (1–1,500 characters), optional `preview_id` UUID, `limits` and `reset_limits` boolean. |
+| `POST /api/chat/stream` | Same request, with an SSE response. Read using an authenticated streaming POST. |
+| `GET /api/chat/history` | Last 50 `turns` in chronological order, active `limits` and nullable `pending_preview_id`. Historical previews can expire or become stale. |
+
+A completed turn contains `reply`, ordered `events` with tool names and outcomes, the latest MCP `cart` snapshot, active `limits` and provider `usage` when available. Possible additional fields are `options` (menu dishes), `preview`, `order` and `error` with `code` and `message`. Money in cart, limits and checkout is in paise. Dish prices are rupees. A failed transport may leave the cart unknown or stale. Refresh the cart and order history before repeating an edit or checkout.
+
+- `limits` accepts the same fields as `preview_order`. Explicit constraints and recognized text restrictions accumulate conservatively. Use `reset_limits: true` on a new request to replace conversation limits. Profile rules still apply. Successful placement clears conversation limits.
+- Display the entire `preview.summary`, `expires_at`, `stage` and `requires_second_approval`. Only send the displayed `preview.preview_id` with a subsequent explicit affirmative such as `yes`, `हाँ` or `haan`. Never submit an automatic follow-up. Stage 2 needs its own affirmative and new ID. A rejection, edit, mismatched ID or other intervening turn clears the pending approval. Ask for another preview. Expiry, changed carts and changed profiles are checked by commerce.
+- Use `cancel <order UUID>` for unambiguous cancellation. The MCP service checks ownership and cancellation time.
+- SSE delivers `tool_start`, `tool_end` and `cart` while tools run, then validated reply lines as `delta` with `text` and the complete JSON result as `done`. A stream interrupted during processing can end with `error`. Render all text as plain untrusted data.
+- Missing or invalid authentication returns 401. Concurrent turns for the same owner return 409. Invalid requests return 422. Inspect completed turns for errors even on HTTP 200. For `rate_limited` wait before trying again. For `provider_config` check server configuration.

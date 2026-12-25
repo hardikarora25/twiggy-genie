@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy Genie is a food-ordering project for India AI Open Round 2 (AI Engineer, Build). The Python 3.12 FastAPI service exposes a PostgreSQL catalogue, carts, checkout and simulated orders through REST and eight authenticated MCP tools. Genie chat and end-to-end intent evaluation are pending.
+Twiggy Genie is a food-ordering project for India AI Open Round 2 (AI Engineer, Build). The Python 3.12 FastAPI service exposes a PostgreSQL catalogue, carts, checkout and simulated orders through REST and eight authenticated MCP tools. Genie handles multi-turn food ordering through authenticated chat and streaming APIs. The web UI and end-to-end intent evaluation are pending.
 
 ## Run locally
 
@@ -47,6 +47,14 @@ For a hosted runtime, set `DATABASE_URL`, `UVICORN_HOST` and `UVICORN_PORT` thro
 | `POST /api/auth/logout` | Bearer token. Revokes that session. |
 
 Send budgets as JSON numbers in rupees with up to two decimal places. Valid diets are `veg`, `jain`, `eggetarian` and `nonveg`. Pass tokens through the `Authorization: Bearer` header.
+
+## Genie chat
+
+Run the migrations and seeded server above. Set `GEMINI_API_KEY` only in the ignored local environment or the host secret manager. The default `GENIE_PROVIDER=gemini` adapter uses [Gemini 3.1 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite) with [function calling](https://ai.google.dev/gemini-api/docs/function-calling). Override `GENIE_MODEL` with a compatible Gemini model ID. Match `GENIE_MCP_URL` to the application's loopback port, normally `http://127.0.0.1:8000/mcp`.
+
+In FastAPI's `/docs`, authorize with a fresh evaluator token and use `POST /api/chat` for each message. Try `{"message":"Suggest a vegetarian dish under ₹400, no peanuts"}`, then ask to add a suggested dish, change its quantity and show the checkout preview. Review the actual items, destination, ETA and total. Approve in a **new** message with `{"message":"yes","preview_id":"<displayed preview UUID>"}` or reply `no`. Above ₹2,000 review the second prompt and use its new UUID for the second approval.
+
+[Chat API and SSE events](docs/API.md#genie-chat) cover history, constraints, live tool events and cart updates. Ordinary tests use a scripted model and require no provider credentials. To run a real Gemini smoke test, start the test database as below, extract the dataset and run `uv run --locked --env-file .env pytest -q tests/live_genie.py`. This opt-in test uses API quota and places a simulated order in an isolated schema.
 
 ## MCP access for judges
 

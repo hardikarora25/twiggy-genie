@@ -26,7 +26,7 @@ Uvicorn serves `app.main:app` from a single Python 3.12 project. Runtime and tes
 
 Order placement locks the profile and cart, then validates the owner-scoped confirmation and locks the quoted catalogue rows against concurrent updates. It rechecks current policies and compares the rebuilt quote with the stored preview. For a high-value order, stage one consumes its ID and issues a distinct stage-two ID with the original deadline. Final placement consumes the ID, persists the approved snapshot and line prices, and clears the cart in one transaction. The unique owner and cart revision constraint backs up serialization.
 
-Order tracking derives status from placement time and captured prep and travel intervals. This avoids a background worker and uses the same clock for history, tracking and cancellation. Cancellation is persisted and terminal. The address, price, preparation interval and ETA displayed in order history come from the placement snapshot. REST clients and future Genie clients each collect actual consent before sending a confirmation ID. The backend enforces sequencing and expiry.
+Order tracking derives status from placement time and captured prep and travel intervals. This avoids a background worker and uses the same clock for history, tracking and cancellation. Cancellation is persisted and terminal. The address, price, preparation interval and ETA displayed in order history come from the placement snapshot. REST clients and Genie each collect actual consent before sending a confirmation ID. The backend enforces sequencing and expiry.
 
 ## MCP transport
 
@@ -36,11 +36,11 @@ Order tracking derives status from placement time and captured prep and travel i
 
 The menu adapter omits restaurant descriptions. All other returned text is untrusted display data. Clients must collect separate user approval after every checkout prompt. The server enforces the existing expiring, single-use confirmation sequence. [MCP contracts](docs/API.md#mcp-tools)
 
-## Request path including planned Genie client
+## Request path
 
 ```mermaid
 flowchart TD
-  U[React chat] -->|Authenticated stream| G[FastAPI Genie]
+  U[Future chat UI] -->|Authenticated stream| G[FastAPI Genie]
   G <-->|Tool proposals and results| L[Model provider]
   G -->|MCP client| M[Authenticated /mcp]
   I[MCP Inspector] --> M
@@ -49,20 +49,19 @@ flowchart TD
   S --> D[(PostgreSQL)]
 ```
 
-One Python deployment hosts HTTP routes, the agent and the official MCP ASGI app. Use an async MCP client with a fixed server URL and per-request credentials. Release database transactions before waiting for a network response. Never share a user's headers across requests. Keep REST for the commerce API and account endpoints. All Genie shopping actions use MCP. Render a live cart from actual tool results.
+One FastAPI deployment hosts chat, REST and the MCP ASGI application. The future UI can consume the [chat stream](docs/API.md#genie-chat). The current controller emits tool and cart events immediately, then validated reply lines. Raw model output stays internal.
 
-## Entities and boundaries
+## Conversation and provider
 
-- Keep catalogue descriptions as untrusted display data. See the [data audit](docs/DATA.md).
-- Order access and cancellation are owner-scoped. Checkout snapshots capture the quoted cart and delivery destination.
-- Conversations belong to a user. Track the latest relevant line, unresolved question, active constraints, last shown preview and confirmation stage. Do not treat model output as the authoritative cart.
+`app.chat_api` reserves one turn per authenticated owner using a row lock and a 75-second lease. It commits before network I/O and saves the result in a second short transaction conditional on the lease ID. A competing turn receives 409. A crashed worker leaves a bounded wait. Migration 0004 adds `conversations` keyed by the user FK with cascading deletion. A bounded JSONB history keeps the last 50 exchanges. Only eight recent exchanges, the live cart, active limits and relevant profile fields enter model context. This bounds the prompt at the cost of older conversational references.
 
-## Decisions to verify against data
+`app.genie` opens a fresh official MCP session to the configured loopback `/mcp` with the caller's bearer header. It discovers the eight tools, validates inputs and results with the server's models and feeds structured results back to `app.provider`. The Gemini REST adapter translates schemas, preserves function signatures within the turn and sends its key only in the Google API header. Adding another adapter requires registering it in `PROVIDERS`. The caller cannot select a network target. Raw credentials, addresses and backend confirmation IDs are excluded from model context.
 
-1. Extend established catalogue and cart rules to turn-specific restrictions when Genie is implemented. Never weaken a stored allergy or diet. An explicit spending cap covers the whole order. Define how a new explicit budget interacts with the profile budget. Treat “under 300” as strict and “up to 300” as inclusive.
-2. Use add_to_cart with a backward-compatible default add operation and explicit set/remove/replace operations if allowed by the competition contract. An edit invalidates a previous preview. Recheck ownership, restrictions, price, availability, budget and version immediately before checkout.
-3. Genie must display the current summary and wait for an explicit affirmative in a later turn. Above ₹2,000, it must display the second approval request and wait for a separate affirmative. The controller submits the pending server-generated ID after the corresponding user turn.
+A turn has at most eight model rounds, twelve commerce tool calls including the initial cart read, one cart mutation and 60 seconds overall. MCP reads time out after ten seconds. Only inference may retry once on timeout. Rate limiting ends the turn. Multiple read calls are executed sequentially and batches containing writes are refused. Cart changes already committed by MCP survive subsequent model failures, so clients should inspect current state before retrying.
 
-## Evidence to add
+## Constraints and approval
 
-Include actual modules, an ER diagram, one successful request sequence, one rejected case, threat boundaries, deployment settings without credentials, testing evidence, tradeoffs and known limitations. Reconcile all provisional decisions before submission.
+- The model can ask one question or select dish IDs from matching menus. Python renders actual names, prices and ETAs. The MCP menu excludes descriptions. `app.chat_rules` filters obvious injected text before sending tool results and history to Gemini. Text filtering is heuristic. Tool allowlisting, typed arguments, mutation checks, owner isolation and the placement gate enforce the important boundaries independently.
+- Recognized text constraints and explicit limits can tighten diet, exclusions, total budget and ETA. “Under ₹300” caps the order at 29,999 paise. “Up to ₹300” permits 30,000. A reset clears conversation limits only. The profile remains authoritative. For a swap, MCP removes the old line and adds the new one in one transaction. Applying the shared quote checks before commit rolls back an unsafe replacement.
+- On preview Genie displays the server quote, ends the turn and saves the short-lived MCP confirmation ID in private pending state. Only a separate random public reference appears in chat. Reserving the next turn clears that pending state. Python accepts an exact affirmative with the matching reference and no constraint edits. It calls `place_order` directly via MCP. A model-generated placement is always denied. Above ₹2,000 the additional approval gets a fresh reference and requires a separate turn.
+- For example, changing a quantity after preview changes the cart revision. The next approval fails commerce validation with `confirmation_stale`. A new preview is required. Cancellation requires an explicit order ID and follows the same ownership and timing rules as REST.
