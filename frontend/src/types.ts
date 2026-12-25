@@ -1,0 +1,9 @@
+export type Profile = { user_id: string; city: string; address: string | null; diet: string; allergens: string[]; budget: number; delivery_lat: number | null; delivery_lng: number | null }
+export type Cart = { revision: number; restaurant_id: string | null; lines: {dish_id:string; name:string; quantity:number; unit_price_paise:number; line_total_paise:number}[]; totals:{subtotal_paise:number;tax_paise:number;delivery_fee_paise:number;discount_paise:number;total_paise:number}; eta_minutes:number|null }
+export type Restaurant = {id:string;name:string;city:string;cuisine:string;rating:number;min_price:number;eta_minutes:number;is_open:boolean}
+export type Dish = {id:string;name:string;restaurant_id:string;price:number;veg_type:string;spice_level:number;eta_minutes:number;rating:number;is_available:boolean}
+export type Preview = {preview_id:string;stage:number;expires_at:string;requires_second_approval:boolean;summary:{restaurant_name:string;address:string|null;lines:Cart['lines'];totals:Cart['totals'];eta_minutes:number}}
+export type Order = {id:string;status:string;total_paise:number;restaurant_id:string;created_at:string;summary?:Preview['summary']}
+export type ToolEvent = {tool:string;index:number;status?:string;code?:string}
+export type Turn = {message:string;reply:string;created_at?:string;events:ToolEvent[];options?:Dish[];restaurants?:Restaurant[];preview?:Preview;order_id?:string;error?:{code:string;message:string}}
+export type ChatResult = {reply:string;events:ToolEvent[];cart:Cart|null;options?:Dish[];restaurants?:Restaurant[];preview?:Preview;order?:Order;error?:{code:string;message:string}}
