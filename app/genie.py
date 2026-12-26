@@ -85,6 +85,8 @@ class Turn:
             raise provider.ProviderFailure("tool_limit")
         data = TOOLS[name].inputs.model_validate(args)
         event = {"tool": name, "index": len(self.events) + 1}
+        if name in {"search_restaurants", "get_menu"}:
+            event["arguments"] = data.model_dump(mode="json", exclude_unset=True)
         self.emit("tool_start", event.copy())
         self.events.append(event)
         result = await self.client.call_tool(name, data.model_dump(mode="json", exclude_unset=True))

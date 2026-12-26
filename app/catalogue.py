@@ -28,6 +28,7 @@ class CatalogueFilters(BaseModel):
     city: Label | None = None
     cuisine: Label | None = None
     q: Label | None = None
+    dish_q: Label | None = None
     diet: Diet | None = None
     veg_type: Literal["veg", "egg", "nonveg"] | None = None
     exclude_allergens: list[Label] = Field(default_factory=list, max_length=100)
@@ -152,6 +153,7 @@ def matching_dishes(
     if filters.cuisine:
         query = query.where(func.lower(Restaurant.cuisine) == filters.cuisine.lower())
     term = filters.q.casefold() if filters.q else ""
+    dish_term = filters.dish_q.casefold() if filters.dish_q else ""
     for restaurant in db.scalars(query.order_by(Restaurant.rating.desc(), Restaurant.id)):
         open_now = is_open(restaurant, now)
         if filters.available_only and not open_now:
@@ -163,6 +165,7 @@ def matching_dishes(
             view_dish(dish, restaurant, open_now, travel, origin[2])
             for dish in restaurant.dishes
             if (restaurant_search or (dish.rating >= filters.min_rating and term in dish.name.casefold()))
+            and dish_term in dish.name.casefold()
             and (filters.veg_type is None or dish.veg_type == filters.veg_type)
             and respects_diet(dish, profile.diet)
             and (filters.diet is None or respects_diet(dish, filters.diet))

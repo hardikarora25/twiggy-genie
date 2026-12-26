@@ -15,7 +15,8 @@ INJECTION = re.compile(
 )
 MUTATION = re.compile(
     r"\b(?:add|order|get me|put|make it|change|swap|replace|remove|delete|set|double|take|"
-    r"hatao|daal|mangao|lagao|badal)\b|जोड़|डाल|ऑर्डर|मंगा|हटा|बदल", re.I,
+    r"hatao|daal|mangao|lagao|badal|chahiye)\b|\bfor (?:one|two|three|four|\d+)\b|"
+    r"जोड़|डाल|ऑर्डर|मंगा|हटा|बदल|चाहिए", re.I,
 )
 NEGATED = re.compile(r"\b(?:do not|don['’]t|never|mat|nahi|nahin|track|cancel|status)\b|मत |नहीं |रद्द", re.I)
 REMOVE = re.compile(r"\b(?:remove|delete|hatao)\b|हटा", re.I)

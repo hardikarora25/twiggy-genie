@@ -89,7 +89,8 @@ TOOLS = {
     "search_restaurants": Tool(
         catalogue.CatalogueFilters, SearchResult,
         "Search the delivery city for matching restaurants. Dish prices are rupees, ETA is minutes. "
-        "Profile diet and allergens always apply. Use available_only=false to include closed venues.",
+        "Profile diet and allergens always apply. Use dish_q to find restaurants serving a requested dish "
+        "by name. Use available_only=false to include closed venues.",
     ),
     "get_menu": Tool(
         MenuInput, MenuResult,
