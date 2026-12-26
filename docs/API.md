@@ -111,3 +111,5 @@ A completed turn contains `reply`, ordered `events` with tool names and outcomes
 - Use `cancel <order UUID>` for unambiguous cancellation. The MCP service checks ownership and cancellation time.
 - SSE delivers `tool_start`, `tool_end` and `cart` while tools run, then validated reply lines as `delta` with `text` and the complete JSON result as `done`. A stream interrupted during processing can end with `error`. Render all text as plain untrusted data.
 - Missing or invalid authentication returns 401. Concurrent turns for the same owner return 409. Invalid requests return 422. Inspect completed turns for errors even on HTTP 200. For `rate_limited` wait before trying again. For `provider_config` check server configuration.
+
+`POST /api/chat/new` clears the authenticated owner's saved conversation, active limits and pending preview when no turn is running. It does not clear the cart or order history. The frontend uses it for **New chat**.

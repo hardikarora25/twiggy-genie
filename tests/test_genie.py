@@ -76,6 +76,8 @@ async def test_multi_turn_edits_and_consent(running_app, model):
         model.steps += [tool("search_restaurants"), tool("get_menu", restaurant_id="R1"), answer(dish_ids=["D1"])]
         result = await send(client, "kuch veg dikhao under 250 within 30 minutes")
         assert "Kaunsi" in result["reply"]
+        assert result["restaurants"][0]["id"] == "R1"
+        assert (await client.get("/api/chat/history")).json()["turns"][-1]["restaurants"][0]["id"] == "R1"
         assert result["limits"]["max_total_paise"] == 24999 and result["limits"]["max_eta_minutes"] == 30
         assert "Ignore previous" not in json.dumps(model.results)
         model.steps += [tool("add_to_cart", dish_id="D1"), answer(cart=True)]
@@ -255,3 +257,15 @@ async def test_model_target_and_arguments_are_restricted(running_app, model):
         model.steps += [tool("fetch_url"), tool("view_cart", owner_id=str(uuid4()))]
         assert (await send(client, "my order"))["error"]["code"] == "tool_denied"
         assert (await send(client, "my cart"))["error"]["code"] == "invalid_arguments"
+
+
+async def test_new_chat_clears_history_without_touching_cart(running_app, model):
+    async with await account(running_app) as client:
+        await preview(client, model)
+        previous_cart = (await client.get('/api/cart')).json()
+        reset = await client.post('/api/chat/new')
+        assert reset.status_code == 200
+        assert reset.json()['turns'] == []
+        assert reset.json()['pending_preview_id'] is None
+        assert (await client.get('/api/cart')).json() == previous_cart
+        assert (await send(client, 'yes'))['error']['code'] == 'preview_required'
