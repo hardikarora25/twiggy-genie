@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy Genie is a food-ordering project for India AI Open Round 2 (AI Engineer, Build). The Python 3.12 FastAPI service exposes a PostgreSQL catalogue, carts, checkout and simulated orders through REST and eight authenticated MCP tools. Genie handles multi-turn food ordering through authenticated chat and streaming APIs. The React web UI is implemented. End-to-end intent evaluation and deployment remain pending.
+Twiggy Genie is a food-ordering project for India AI Open Round 2 (AI Engineer, Build). The Python 3.12 FastAPI service exposes a PostgreSQL catalogue, carts, checkout and simulated orders through REST and eight authenticated MCP tools. Genie handles multi-turn food ordering through authenticated chat and streaming APIs. The React web UI is implemented. The 25-intent live evaluation and backend deployment are complete; frontend hosting remains pending.
 
 ## Run locally
 
@@ -34,6 +34,8 @@ uv run --locked --env-file .env uvicorn app.main:app
 Extract the official dataset before seeding. The seed upserts the two JSON files by source ID in one transaction. Running it again on unchanged files keeps the same rows. `--data-dir` overrides the default `data/raw/`.
 
 For a hosted runtime, set `DATABASE_URL`, `UVICORN_HOST` and `UVICORN_PORT` through the host's environment. Install with `uv sync --locked --no-dev` and start with `uv run --locked --no-dev uvicorn app.main:app`. `AUTH_TOKEN_TTL_SECONDS` defaults to 86400.
+
+The backend runs on Render Free at [twiggy-genie-rg22.onrender.com](https://twiggy-genie-rg22.onrender.com), with MCP at `/mcp`. `render.yaml` records the locked uv build and Uvicorn's `0.0.0.0:$PORT` start command. Render stores `DATABASE_URL` and `GEMINI_API_KEY` as service environment variables; set `MCP_PUBLIC_HOST` to the actual Render hostname. Genie derives its internal loopback MCP URL from runtime `PORT`. The production database is Neon; local `.env` remains for Docker development. Free instances can spin down when idle.
 
 ## Accounts
 
