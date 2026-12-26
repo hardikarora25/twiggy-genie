@@ -268,7 +268,8 @@ class Turn:
     async def start(self, token):
         try:
             async with asyncio.timeout(TURN_TIMEOUT):
-                url = httpx.URL(os.getenv("GENIE_MCP_URL", "http://127.0.0.1:8000/mcp"))
+                port = os.getenv("PORT", "8000")
+                url = httpx.URL(os.getenv("GENIE_MCP_URL", f"http://127.0.0.1:{port}/mcp"))
                 if (url.host not in {"127.0.0.1", "localhost", "::1"} or url.path != "/mcp"
                         or url.scheme not in {"http", "https"} or url.userinfo or url.query or url.fragment):
                     raise ValueError("Invalid loopback MCP URL")
