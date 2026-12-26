@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy Genie is a food-ordering project for India AI Open Round 2 (AI Engineer, Build). The Python 3.12 FastAPI service exposes a PostgreSQL catalogue, carts, checkout and simulated orders through REST and eight authenticated MCP tools. Genie handles multi-turn food ordering through authenticated chat and streaming APIs. The React web UI is implemented. The 25-intent live evaluation and backend deployment are complete; frontend hosting remains pending.
+Twiggy Genie is a food-ordering project for India AI Open Round 2 (AI Engineer, Build). The Python 3.12 FastAPI service exposes a PostgreSQL catalogue, carts, checkout and simulated orders through REST and eight authenticated MCP tools. Genie handles multi-turn food ordering through authenticated chat and streaming APIs. Try the [live Twiggy Genie web app](https://twiggy-genie-opal-two.vercel.app).
 
 ## Run locally
 
@@ -118,7 +118,7 @@ npm run dev
 
 Open `http://127.0.0.1:5173`. Vite proxies `/api` to `http://127.0.0.1:8000`. Sign up with a delivery address, diet, allergies and budget, or log in. Genie streams tool activity and cart updates. Review a displayed checkout preview and press **Yes, place order**. Totals above ₹2,000 require the separate **Approve again** action. The UI also supports profile edits, order history, tracking, cancellation and mobile cart navigation.
 
-For production, run `npm run build` in `frontend/` and serve `frontend/dist/` through the same origin as the FastAPI `/api` and `/mcp` routes. If hosted separately, set `VITE_API_BASE_URL` in the frontend build to the API origin and set backend `CORS_ORIGINS` to the exact frontend origin. Only the backend receives `GEMINI_API_KEY`. Browser sessions keep their bearer token in session storage. Use HTTPS for any public deployment.
+The production frontend runs on Vercel Hobby with project root `frontend/`. `frontend/vercel.json` uses `npm ci`, `npm run build` and output directory `dist`. The Vercel production build sets `VITE_API_BASE_URL=https://twiggy-genie-rg22.onrender.com`. Render sets `CORS_ORIGINS=https://twiggy-genie-opal-two.vercel.app`. Render holds the Gemini and database credentials. Browser sessions keep their own bearer token in session storage. The Vercel release was uploaded with the CLI from committed frontend files.
 
 Verification commands are `npm run typecheck`, `npm test` and `npm run build` in `frontend/`, plus `uv run --locked --env-file .env pytest -q` at the repository root. `tests/live_browser.py` is an opt-in Chrome test against isolated PostgreSQL and real Gemini. It starts a temporary API, uses the running Vite server and creates only synthetic test accounts.
 
