@@ -1,55 +1,582 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight, ChefHat, ChevronDown, Clock3, LogOut, Menu, MessageCircle, Minus, Plus, Send, ShoppingBag, Sparkles, UserRound, X } from 'lucide-react'
-import { ApiError, friendlyError, money, request, streamChat } from './api'
-import type { Cart, Dish, Order, Preview, Profile, Restaurant, ToolEvent, Turn } from './types'
+import {
+  Compass,
+  LogOut,
+  MapPin,
+  Menu,
+  MessageSquare,
+  Package,
+  ShoppingBag,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react'
+import { ApiError, friendlyError, money, request, rupees, streamChat } from './api'
+import { AuthView } from './components/AuthView'
+import { CartPanel } from './components/CartPanel'
+import { DiscoverView } from './components/DiscoverView'
+import { GenieView } from './components/GenieView'
+import { BrandLogo } from './components/Icons'
+import { OrdersView } from './components/OrdersView'
+import { ProfileView } from './components/ProfileView'
+import type { Cart, ChatHistory, ChatLimits, Order, Profile, Restaurant, ToolEvent, Turn } from './types'
 
-type AuthMode = 'login'|'signup'
-type View = 'chat'|'orders'|'profile'
-const diets = [{value:'veg',label:'Vegetarian'},{value:'jain',label:'Jain'},{value:'eggetarian',label:'Eggetarian'},{value:'nonveg',label:'Non vegetarian'}]
-const prompts = ['Something spicy under ₹300', 'A light Jain lunch', 'Dinner without peanuts', 'Show me something quick']
-const defaultCart:Cart={revision:0,restaurant_id:null,lines:[],totals:{subtotal_paise:0,tax_paise:0,delivery_fee_paise:0,discount_paise:0,total_paise:0},eta_minutes:null}
-const blankProfile={email:'',password:'',city:'Bengaluru',address:'',diet:'veg',allergens:'',budget:'500',delivery_lat:'',delivery_lng:''}
-const initialToken=()=>sessionStorage.getItem('twiggy_token')
+type View = 'discover' | 'chat' | 'orders' | 'profile'
 
-function Button({children,onClick,disabled=false,variant='primary',type='button',className=''}:{children:React.ReactNode;onClick?:()=>void;disabled?:boolean;variant?:'primary'|'ghost'|'outline';type?:'button'|'submit';className?:string}) {
-  return <button type={type} disabled={disabled} onClick={onClick} className={`button button-${variant} ${className}`}>{children}</button>
+const defaultCart: Cart = {
+  revision: 0,
+  restaurant_id: null,
+  lines: [],
+  totals: { subtotal_paise: 0, tax_paise: 0, delivery_fee_paise: 0, discount_paise: 0, total_paise: 0 },
+  eta_minutes: null,
 }
-function Auth({onAuth}:{onAuth:(token:string)=>void}) {
-  const [mode,setMode]=useState<AuthMode>('signup'),[fields,setFields]=useState(blankProfile),[error,setError]=useState(''),[busy,setBusy]=useState(false)
-  const update=(name:keyof typeof fields,value:string)=>setFields({...fields,[name]:value})
-  const submit=async(e:React.FormEvent)=>{ e.preventDefault();setError('');setBusy(true);try {const body=mode==='login'?{email:fields.email,password:fields.password}:{email:fields.email,password:fields.password,city:fields.city,address:fields.address,diet:fields.diet,allergens:fields.allergens.split(',').map(v=>v.trim()).filter(Boolean),budget:Number(fields.budget),...(fields.delivery_lat&&fields.delivery_lng?{delivery_lat:Number(fields.delivery_lat),delivery_lng:Number(fields.delivery_lng)}:{})};const data=await request<{token:string}>(`/api/auth/${mode}`,null,{method:'POST',body:JSON.stringify(body)});onAuth(data.token)}catch(e){setError(friendlyError(e))}finally{setBusy(false)}}
-  return <main className="auth-page"><div className="auth-art"><div className="brand brand-light"><span className="brand-mark">✳</span> twiggy<span>genie</span></div><div className="auth-art-content"><span className="eyebrow">A LITTLE MAGIC, DELIVERED</span><h1>Good food.<br/><em>Great timing.</em></h1><p>Tell Genie what you’re craving. Discover food that fits your taste, your time and your table.</p><div className="art-orbit"><span>✦</span><ChefHat size={130} strokeWidth={1}/></div></div><div className="art-footer">Made for whatever you’re craving today.</div></div><div className="auth-form-wrap"><div className="auth-card"><span className="eyebrow orange">YOUR TABLE IS READY</span><h2>{mode==='signup'?'Create your account':'Welcome back'}</h2><p className="muted">{mode==='signup'?'A few details help Genie find your kind of food.':'Pick up right where you left off.'}</p><div className="auth-tabs"><button className={mode==='signup'?'active':''} onClick={()=>setMode('signup')}>Sign up</button><button className={mode==='login'?'active':''} onClick={()=>setMode('login')}>Log in</button></div><form onSubmit={submit} className="form-stack"><label>Email address<input required type="email" autoComplete="email" value={fields.email} onChange={e=>update('email',e.target.value)} placeholder="you@example.com"/></label><label>Password<input required type="password" autoComplete={mode==='signup'?'new-password':'current-password'} minLength={mode==='signup'?8:1} value={fields.password} onChange={e=>update('password',e.target.value)} placeholder="At least 8 characters"/></label>{mode==='signup'&&<><div className="form-grid"><label>Delivery city<input required value={fields.city} onChange={e=>update('city',e.target.value)}/></label><label>Default budget (₹)<input required type="number" min="0" step="0.01" value={fields.budget} onChange={e=>update('budget',e.target.value)}/></label></div><label>Delivery address<input required value={fields.address} onChange={e=>update('address',e.target.value)} placeholder="Street, area, landmark"/></label><label>Food preference<select value={fields.diet} onChange={e=>update('diet',e.target.value)}>{diets.map(d=><option key={d.value} value={d.value}>{d.label}</option>)}</select></label><label>Allergies <span className="muted">(comma separated)</span><input value={fields.allergens} onChange={e=>update('allergens',e.target.value)} placeholder="peanut, dairy"/></label></>}{error&&<div role="alert" className="error-box">{error}</div>}<Button type="submit" disabled={busy} className="wide">{busy?'Please wait…':mode==='signup'?'Create account':'Log in'} <ArrowRight size={18}/></Button></form></div></div></main>
-}
-function ProfileView({profile,onSave,onError}:{profile:Profile;onSave:(p:Profile)=>Promise<void>;onError:(v:string)=>void}) {
-  const [form,setForm]=useState({...profile,budget:String(profile.budget),allergens:profile.allergens.join(', '),delivery_lat:profile.delivery_lat?.toString()||'',delivery_lng:profile.delivery_lng?.toString()||''}),[busy,setBusy]=useState(false)
-  const submit=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);try{await onSave({...profile,city:form.city,address:form.address,diet:form.diet,budget:Number(form.budget),allergens:form.allergens.split(',').map(s=>s.trim()).filter(Boolean),delivery_lat:form.delivery_lat?Number(form.delivery_lat):null,delivery_lng:form.delivery_lng?Number(form.delivery_lng):null})}catch(error){onError(friendlyError(error))}finally{setBusy(false)}}
-  return <section className="page-section"><span className="eyebrow orange">PERSONAL SETTINGS</span><h1>Your profile</h1><p className="muted">Genie checks your preferences whenever it searches or updates your cart.</p><form onSubmit={submit} className="profile-form form-stack"><div className="form-grid"><label>Delivery city<input required value={form.city} onChange={e=>setForm({...form,city:e.target.value})}/></label><label>Budget (₹)<input required type="number" min="0" step="0.01" value={form.budget} onChange={e=>setForm({...form,budget:e.target.value})}/></label></div><label>Address<input required value={form.address||''} onChange={e=>setForm({...form,address:e.target.value})}/></label><label>Diet<select value={form.diet} onChange={e=>setForm({...form,diet:e.target.value})}>{diets.map(d=><option key={d.value} value={d.value}>{d.label}</option>)}</select></label><label>Allergies<input value={form.allergens} onChange={e=>setForm({...form,allergens:e.target.value})} placeholder="peanut, dairy"/></label><div className="form-grid"><label>Latitude <span className="muted">(optional)</span><input type="number" step="any" value={form.delivery_lat} onChange={e=>setForm({...form,delivery_lat:e.target.value})}/></label><label>Longitude <span className="muted">(optional)</span><input type="number" step="any" value={form.delivery_lng} onChange={e=>setForm({...form,delivery_lng:e.target.value})}/></label></div><p className="small muted">Add both coordinates for an address based delivery estimate.</p><Button type="submit" disabled={busy}>{busy?'Saving…':'Save changes'} <ArrowRight size={18}/></Button></form></section>
-}
-function ToolTrace({events}:{events:ToolEvent[]}) {if(!events.length)return null;return <details className="tool-trace"><summary><Sparkles size={14}/> Genie used {events.length} tool{events.length===1?'':'s'} <ChevronDown size={14}/></summary><div className="tool-list">{events.map((event,i)=><div key={i}><span className="tool-dot"/><code>{event.tool}</code><small>{event.status==='error'?event.code:event.status||'running'}</small></div>)}</div></details>}
-function DishCards({options,onSelect}:{options:Dish[];onSelect:(dish:Dish)=>void}) {return <div className="dish-grid">{options.map(d=><article className="dish-card" key={d.id}><div className="dish-art"><span>✦</span><ChefHat size={42} strokeWidth={1.2}/></div><div className="dish-body"><span className="dish-kicker">{d.veg_type.toUpperCase()} · {d.eta_minutes} MIN</span><h3>{d.name}</h3><div className="dish-bottom"><strong>₹{d.price}</strong><button aria-label={`Ask Genie to add ${d.name}`} onClick={()=>onSelect(d)}><Plus size={18}/></button></div></div></article>)}</div>}
-function RestaurantCards({restaurants,onSelect}:{restaurants:Restaurant[];onSelect:(r:Restaurant)=>void}) {return <div className="restaurant-grid">{restaurants.slice(0,4).map(r=><button className="restaurant-card" key={r.id} onClick={()=>onSelect(r)}><span className="restaurant-icon"><ChefHat size={21}/></span><span><strong>{r.name}</strong><small>{r.cuisine} · ★ {r.rating} · from ₹{r.min_price}</small></span><ArrowRight size={16}/></button>)}</div>}
-function PreviewCard({preview,onApprove,onReject,busy}:{preview:Preview;onApprove:(id:string)=>void;onReject:(id:string)=>void;busy:boolean}) {const s=preview.summary;return <div className="preview-card"><div className="preview-head"><span className="eyebrow orange">{preview.stage===2?'SECOND APPROVAL':'ORDER PREVIEW'}</span><span className="preview-timer"><Clock3 size={14}/> Expires {new Date(preview.expires_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</span></div><h3>{s.restaurant_name}</h3><p className="muted small">{s.address||'Your saved delivery city'} · Est. {s.eta_minutes} min</p><div className="preview-lines">{s.lines.map(l=><div key={l.dish_id}><span>{l.quantity} × {l.name}</span><strong>{money(l.line_total_paise)}</strong></div>)}</div><div className="preview-total"><span>Total</span><strong>{money(s.totals.total_paise)}</strong></div>{preview.stage===2&&<p className="high-value">This order exceeds ₹2,000. Please approve it again.</p>}<div className="preview-actions"><Button disabled={busy} onClick={()=>onApprove(preview.preview_id)}>{preview.stage===2?'Approve again':'Yes, place order'} <ArrowRight size={16}/></Button><Button disabled={busy} variant="outline" onClick={()=>onReject(preview.preview_id)}>No, cancel</Button></div></div>}
-function OrderList({orders,onTrack,onCancel,busy}:{orders:Order[];onTrack:(id:string)=>void;onCancel:(id:string)=>void;busy:boolean}) {return <section className="page-section"><span className="eyebrow orange">YOUR ORDERS</span><h1>Order history</h1><p className="muted">Track your latest orders and review what was placed.</p>{!orders.length?<div className="empty-state"><ShoppingBag size={38}/><h3>No orders yet</h3><p>When you place an order with Genie, it will appear here.</p></div>:<div className="order-list">{orders.map(o=><article className="order-card" key={o.id}><div><span className="eyebrow orange">{o.status.replaceAll('_',' ')}</span><h3>{o.summary?.restaurant_name||o.restaurant_id}</h3><p className="muted small">{new Date(o.created_at).toLocaleString()} · {o.summary?.lines?.map(l=>`${l.quantity} × ${l.name}`).join(', ')}</p><code>{o.id}</code></div><div className="order-right"><strong>{money(o.total_paise)}</strong><Button disabled={busy} variant="outline" onClick={()=>onTrack(o.id)}>Refresh status</Button>{['PLACED','ACCEPTED'].includes(o.status)&&<button className="text-button" disabled={busy} onClick={()=>onCancel(o.id)}>Cancel order</button>}</div></article>)}</div>}</section>}
-function CartPanel({cart,onQuantity,onRemove,onCheckout,busy}:{cart:Cart;onQuantity:(id:string,n:number)=>void;onRemove:(id:string)=>void;onCheckout:()=>void;busy:boolean}) {return <aside className="cart-panel"><div className="cart-heading"><div><span className="eyebrow orange">YOUR SELECTION</span><h2>Your cart <span>{cart.lines.reduce((a,l)=>a+l.quantity,0)}</span></h2></div><ShoppingBag size={23}/></div>{!cart.lines.length?<div className="cart-empty"><div className="cart-illustration"><ShoppingBag size={40}/></div><h3>A little empty in here</h3><p>Ask Genie what’s good today, and your picks will show up here.</p></div>:<><div className="cart-lines">{cart.lines.map(line=><div className="cart-line" key={line.dish_id}><div className="cart-line-icon"><ChefHat size={21}/></div><div className="cart-line-main"><strong>{line.name}</strong><span>{money(line.unit_price_paise)} each</span><div className="qty"><button disabled={busy} aria-label={`Decrease ${line.name}`} onClick={()=>line.quantity===1?onRemove(line.dish_id):onQuantity(line.dish_id,line.quantity-1)}><Minus size={13}/></button><span>{line.quantity}</span><button disabled={busy} aria-label={`Increase ${line.name}`} onClick={()=>onQuantity(line.dish_id,line.quantity+1)}><Plus size={13}/></button></div></div><strong>{money(line.line_total_paise)}</strong></div>)}</div><div className="cart-summary"><div><span>Subtotal</span><strong>{money(cart.totals.subtotal_paise)}</strong></div><div><span>Delivery</span><strong>{cart.totals.delivery_fee_paise?money(cart.totals.delivery_fee_paise):'Included'}</strong></div><div><span>Taxes</span><strong>{cart.totals.tax_paise?money(cart.totals.tax_paise):'—'}</strong></div><div className="cart-total"><span>Total</span><strong>{money(cart.totals.total_paise)}</strong></div>{cart.eta_minutes!==null&&<p className="eta"><Clock3 size={16}/> Estimated delivery in {cart.eta_minutes} min</p>}<Button disabled={busy} className="wide" onClick={onCheckout}>Ask Genie to preview <ArrowRight size={17}/></Button></div></>}</aside>}
 
-export default function App(){
-  const [token,setToken]=useState<string|null>(initialToken),[profile,setProfile]=useState<Profile|null>(null),[view,setView]=useState<View>('chat'),[cart,setCart]=useState<Cart>(defaultCart),[orders,setOrders]=useState<Order[]>([]),[turns,setTurns]=useState<Turn[]>([]),[input,setInput]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[streamText,setStreamText]=useState(''),[liveEvents,setLiveEvents]=useState<ToolEvent[]>([]),[mobileCart,setMobileCart]=useState(false),[mobileMenu,setMobileMenu]=useState(false),[invalidatedPreview,setInvalidatedPreview]=useState<string|null>(null)
-  const endRef=useRef<HTMLDivElement>(null), timer=useRef<ReturnType<typeof setTimeout>|null>(null)
-  const load=useCallback(async(t:string)=>{try {const [p,c,h,o]=await Promise.all([request<Profile>('/api/profile',t),request<Cart>('/api/cart',t),request<{turns:Turn[]}>('/api/chat/history',t),request<Order[]>('/api/orders',t)]);setProfile(p);setCart(c);setTurns(h.turns);setOrders(o)}catch(e){if((e as ApiError).status===401){sessionStorage.removeItem('twiggy_token');setToken(null)}else setError(friendlyError(e))}},[])
-  useEffect(()=>{if(token)void load(token)},[token,load])
-  useEffect(()=>{endRef.current?.scrollIntoView({behavior:'smooth'})},[turns,streamText])
-  const logout=async()=>{if(token)try{await request('/api/auth/logout',token,{method:'POST'})}catch{}sessionStorage.removeItem('twiggy_token');setToken(null);setProfile(null);setTurns([]);setCart(defaultCart);setOrders([])}
-  const auth=(value:string)=>{sessionStorage.setItem('twiggy_token',value);setToken(value)}
-  const refresh=async()=>{if(!token)return;const [c,o,h]=await Promise.all([request<Cart>('/api/cart',token),request<Order[]>('/api/orders',token),request<{turns:Turn[]}>('/api/chat/history',token)]);setCart(c);setOrders(o);setTurns(h.turns)}
-  const send=async(message=input,previewId?:string)=>{if(!token||busy||!message.trim())return;setBusy(true);setError('');setInvalidatedPreview(null);setStreamText('');setLiveEvents([]);setInput('');let completed=false;timer.current=setTimeout(()=>setError('This is taking longer than usual. Genie is still working; please wait.'),25000);try {const result=await streamChat(token,message,previewId,(event,data)=>{if(event==='delta')setStreamText(v=>v+(data as {text:string}).text);if(event==='tool_start'||event==='tool_end')setLiveEvents(v=>{const item=data as ToolEvent;return event==='tool_start'?[...v,item]:v.map(e=>e.index===item.index?item:e)});if(event==='cart')setCart(data as Cart)});completed=true;setStreamText('');if(result.error)setError(friendlyError(new ApiError(200,result.error.code,result.error.message)));await refresh()}catch(e){setError(friendlyError(e));try{await refresh()}catch{}if(!completed)setInput(message)}finally{if(timer.current)clearTimeout(timer.current);setBusy(false);setLiveEvents([])}}
-  const updateCart=async(path:string,method:string,body?:object)=>{if(!token)return;setBusy(true);setError('');setInvalidatedPreview(turns.at(-1)?.preview?.preview_id||null);try{setCart(await request<Cart>(path,token,{method,...(body?{body:JSON.stringify(body)}:{})}));await refresh()}catch(e){setError(friendlyError(e))}finally{setBusy(false)}}
-  const newChat=async()=>{if(!token||busy)return;try{await request('/api/chat/new',token,{method:'POST'});setTurns([]);setInput('');setView('chat');setError('')}catch(e){setError(friendlyError(e))}}
-  const saveProfile=async(p:Profile)=>{if(!token)return;const saved=await request<Profile>('/api/profile',token,{method:'PUT',body:JSON.stringify({city:p.city,address:p.address,diet:p.diet,allergens:p.allergens,budget:p.budget,delivery_lat:p.delivery_lat,delivery_lng:p.delivery_lng})});setProfile(saved);setInvalidatedPreview(turns.at(-1)?.preview?.preview_id||null);setError('Profile saved.')}
-  const track=async(id:string)=>{if(!token)return;setBusy(true);try{const order=await request<Order>(`/api/orders/${id}`,token);setOrders(list=>list.map(o=>o.id===id?order:o))}catch(e){setError(friendlyError(e))}finally{setBusy(false)}}
-  const cancel=async(id:string)=>{if(!token)return;setBusy(true);try{const order=await request<Order>(`/api/orders/${id}/cancel`,token,{method:'POST'});setOrders(list=>list.map(o=>o.id===id?order:o))}catch(e){setError(friendlyError(e))}finally{setBusy(false)}}
-  if(!token)return <Auth onAuth={auth}/>
-  const pending=[...turns].reverse().find(t=>t.preview)?.preview
-  const pendingVisible=pending&&turns.at(-1)?.preview?.preview_id===pending.preview_id&&pending.preview_id!==invalidatedPreview&&new Date(pending.expires_at)>new Date()
-  const choose=(v:View)=>{setView(v);setMobileMenu(false);setMobileCart(false);if(v==='orders')void refresh()}
-  return <div className="app-shell"><aside className={`sidebar ${mobileMenu?'open':''}`}><div className="brand"><span className="brand-mark">✳</span> twiggy<span>genie</span></div><button className="new-chat" onClick={newChat} disabled={busy}><Plus size={18}/> New chat</button><nav><button className={view==='chat'?'selected':''} onClick={()=>choose('chat')}><MessageCircle size={19}/> Genie chat</button><button className={view==='orders'?'selected':''} onClick={()=>choose('orders')}><ShoppingBag size={19}/> My orders</button><button className={view==='profile'?'selected':''} onClick={()=>choose('profile')}><UserRound size={19}/> Preferences</button></nav><div className="sidebar-bottom"><div className="profile-mini"><span>{profile?.city?.slice(0,1)||'T'}</span><div><strong>{profile?.city||'Loading…'}</strong><small>{profile?.diet||'Your table'}</small></div></div><button onClick={logout}><LogOut size={17}/> Log out</button></div></aside>{mobileMenu&&<button aria-label="Close menu" className="scrim" onClick={()=>setMobileMenu(false)}/>}<main className="main-content"><header className="topbar"><button className="mobile-menu" aria-label="Open menu" onClick={()=>setMobileMenu(true)}><Menu size={23}/></button><div className="topbar-title"><span className="eyebrow orange">TWIGGY GENIE</span><strong>{view==='chat'?'Your table awaits':view==='orders'?'Your orders':'Your preferences'}</strong></div><div className="topbar-actions"><span className="city-pill">● &nbsp; Delivering to {profile?.city||'…'}</span><button className="mobile-cart-button" aria-label="Open cart" onClick={()=>setMobileCart(true)}><ShoppingBag size={19}/>{cart.lines.length>0&&<b>{cart.lines.length}</b>}</button><button className="avatar" onClick={()=>choose('profile')} aria-label="Your profile">{profile?.city?.slice(0,1)||'T'}</button></div></header>{error&&<div className="global-alert" role="alert"><span>{error}</span><button onClick={()=>setError('')} aria-label="Dismiss error"><X size={16}/></button></div>}{view==='chat'?<div className="chat-layout"><section className="chat-column"><div className="chat-scroll">{!turns.length&&!busy?<div className="welcome"><div className="welcome-icon"><Sparkles size={28}/></div><span className="eyebrow orange">YOUR PERSONAL FOOD CONCIERGE</span><h1>What are you <em>craving?</em></h1><p>From a quick lunch to your usual comfort food, Genie finds the right match and helps you order with confidence.</p><div className="prompt-grid">{prompts.map(p=><button key={p} onClick={()=>void send(p)}><span>✦</span>{p}<ArrowRight size={15}/></button>)}</div></div>:<div className="conversation">{turns.map((turn,i)=><div className="turn" key={`${turn.created_at}-${i}`}><div className="user-message">{turn.message}</div><div className="assistant-message"><div className="assistant-icon">✳</div><div className="assistant-body"><div className="assistant-name">Genie <span>AI ASSISTANT</span></div><p className="reply-text">{turn.reply}</p><ToolTrace events={turn.events||[]}/>{turn.restaurants&&turn.restaurants.length>0&&<RestaurantCards restaurants={turn.restaurants} onSelect={r=>void send(`Show me the menu at ${r.name} (${r.id})`)} />}{turn.options&&<DishCards options={turn.options} onSelect={dish=>void send(`Add one ${dish.name} (${dish.id}) to my cart and show checkout preview.`)}/ >}{turn.preview&&<PreviewCard preview={turn.preview} busy={busy||!pendingVisible||pending?.preview_id!==turn.preview.preview_id} onApprove={id=>void send('yes',id)} onReject={id=>void send('no',id)}/ >}{turn.error&&<button className="retry-link" disabled={busy} onClick={()=>void send(turn.message)}>Try again <ArrowRight size={14}/></button>}</div></div></div>)}{busy&&<div className="assistant-message streaming"><div className="assistant-icon">✳</div><div className="assistant-body"><div className="assistant-name">Genie <span>THINKING</span></div>{streamText?<p className="reply-text">{streamText}</p>:<div className="typing"><i/><i/><i/></div>}<ToolTrace events={liveEvents}/></div></div>}<div ref={endRef}/></div>}</div><form className="composer" onSubmit={e=>{e.preventDefault();void send()}}><div className="composer-box"><textarea aria-label="Message Genie" rows={2} placeholder="Ask Genie anything about food…" value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void send()}}} disabled={busy}/><button type="submit" aria-label="Send message" disabled={busy||!input.trim()}><Send size={19}/></button></div><p>Genie checks your preferences and shows a preview before any order is placed.</p></form></section><CartPanel cart={cart} busy={busy} onQuantity={(id,n)=>void updateCart(`/api/cart/items/${encodeURIComponent(id)}`,'PATCH',{quantity:n})} onRemove={id=>void updateCart(`/api/cart/items/${encodeURIComponent(id)}`,'DELETE')} onCheckout={()=>void send('Show my cart and checkout preview')}/></div>:view==='orders'?<OrderList orders={orders} busy={busy} onTrack={id=>void track(id)} onCancel={id=>void cancel(id)}/>:profile?<ProfileView key={profile.user_id+profile.city+profile.budget} profile={profile} onSave={saveProfile} onError={setError}/>:<div className="loading">Loading profile…</div>}</main>{mobileCart&&<div className="mobile-cart-drawer"><button className="scrim" aria-label="Close cart" onClick={()=>setMobileCart(false)}/><div className="drawer-content"><button className="drawer-close" onClick={()=>setMobileCart(false)} aria-label="Close cart"><X/></button><CartPanel cart={cart} busy={busy} onQuantity={(id,n)=>void updateCart(`/api/cart/items/${encodeURIComponent(id)}`,'PATCH',{quantity:n})} onRemove={id=>void updateCart(`/api/cart/items/${encodeURIComponent(id)}`,'DELETE')} onCheckout={()=>{setMobileCart(false);void send('Show my cart and checkout preview')}}/></div></div>}</div>
+const initialToken = () => sessionStorage.getItem('twiggy_token')
+
+export default function App() {
+  const [token, setToken] = useState<string | null>(initialToken)
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [view, setView] = useState<View>('discover')
+  const [cart, setCart] = useState<Cart>(defaultCart)
+  const [orders, setOrders] = useState<Order[]>([])
+  const [ordersLoading, setOrdersLoading] = useState(false)
+  const [turns, setTurns] = useState<Turn[]>([])
+  const [limits, setLimits] = useState<ChatLimits>({})
+  const [restaurantsCache, setRestaurantsCache] = useState<Restaurant[]>([])
+  const [input, setInput] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [streamText, setStreamText] = useState('')
+  const [liveEvents, setLiveEvents] = useState<ToolEvent[]>([])
+  const [mobileCart, setMobileCart] = useState(false)
+  const [mobileMenu, setMobileMenu] = useState(false)
+  const [invalidatedPreview, setInvalidatedPreview] = useState<string | null>(null)
+
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const load = useCallback(async (t: string) => {
+    setOrdersLoading(true)
+    try {
+      const [p, c, h, o] = await Promise.all([
+        request<Profile>('/api/profile', t),
+        request<Cart>('/api/cart', t),
+        request<ChatHistory>('/api/chat/history', t),
+        request<Order[]>('/api/orders', t),
+      ])
+      setProfile(p)
+      setCart(c)
+      setTurns(h.turns)
+      setLimits(h.limits || {})
+      setOrders(o)
+    } catch (err) {
+      if ((err as ApiError).status === 401) {
+        sessionStorage.removeItem('twiggy_token')
+        setToken(null)
+      } else {
+        setError(friendlyError(err))
+      }
+    } finally {
+      setOrdersLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (token) void load(token)
+  }, [token, load])
+
+  const logout = async () => {
+    if (token) {
+      try {
+        await request('/api/auth/logout', token, { method: 'POST' })
+      } catch {
+        /* ignore network errors on logout */
+      }
+    }
+    sessionStorage.removeItem('twiggy_token')
+    setToken(null)
+    setProfile(null)
+    setTurns([])
+    setLimits({})
+    setCart(defaultCart)
+    setOrders([])
+    setRestaurantsCache([])
+    setError('')
+    setNotice('')
+  }
+
+  const auth = (value: string) => {
+    sessionStorage.setItem('twiggy_token', value)
+    setToken(value)
+    setView('discover')
+  }
+
+  const refresh = async () => {
+    if (!token) return
+    const [c, o, h] = await Promise.all([
+      request<Cart>('/api/cart', token),
+      request<Order[]>('/api/orders', token),
+      request<ChatHistory>('/api/chat/history', token),
+    ])
+    setCart(c)
+    setOrders(o)
+    setTurns(h.turns)
+    setLimits(h.limits || {})
+  }
+
+  const send = async (message = input, previewId?: string) => {
+    if (!token || busy || !message.trim()) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    setInvalidatedPreview(null)
+    setStreamText('')
+    setLiveEvents([])
+    if (message === input) setInput('')
+    let completed = false
+    timer.current = setTimeout(
+      () => setError('This is taking longer than usual. Genie is still working; please wait.'),
+      25000,
+    )
+    try {
+      const result = await streamChat(token, message, previewId, (event, data) => {
+        if (event === 'delta') setStreamText((v) => v + (data as { text: string }).text)
+        if (event === 'tool_start' || event === 'tool_end') {
+          setLiveEvents((v) => {
+            const item = data as ToolEvent
+            return event === 'tool_start'
+              ? [...v, item]
+              : v.map((ev) => (ev.index === item.index ? item : ev))
+          })
+        }
+        if (event === 'cart') setCart(data as Cart)
+      })
+      completed = true
+      setStreamText('')
+      if (result.error) setError(friendlyError(new ApiError(200, result.error.code, result.error.message)))
+      await refresh()
+    } catch (err) {
+      setError(friendlyError(err))
+      try {
+        await refresh()
+      } catch {
+        /* ignore refresh error */
+      }
+      if (!completed && message === input) setInput(message)
+    } finally {
+      if (timer.current) clearTimeout(timer.current)
+      setBusy(false)
+      setLiveEvents([])
+    }
+  }
+
+  const askGenie = (prompt: string) => {
+    setView('chat')
+    setMobileMenu(false)
+    setMobileCart(false)
+    void send(prompt)
+  }
+
+  const updateCart = async (path: string, method: string, body?: object) => {
+    if (!token) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    setInvalidatedPreview(turns.at(-1)?.preview?.preview_id || null)
+    try {
+      const updated = await request<Cart>(path, token, {
+        method,
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      })
+      setCart(updated)
+      await refresh()
+    } catch (err) {
+      setError(friendlyError(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const newChat = async () => {
+    if (!token || busy) return
+    try {
+      await request('/api/chat/new', token, { method: 'POST' })
+      setTurns([])
+      setLimits({})
+      setInput('')
+      setView('chat')
+      setError('')
+      setNotice('')
+    } catch (err) {
+      setError(friendlyError(err))
+    }
+  }
+
+  const saveProfile = async (p: Profile) => {
+    if (!token) return
+    setError('')
+    setNotice('')
+    const saved = await request<Profile>('/api/profile', token, {
+      method: 'PUT',
+      body: JSON.stringify({
+        city: p.city,
+        address: p.address,
+        diet: p.diet,
+        allergens: p.allergens,
+        budget: p.budget,
+        delivery_lat: p.delivery_lat,
+        delivery_lng: p.delivery_lng,
+      }),
+    })
+    setProfile(saved)
+    setInvalidatedPreview(turns.at(-1)?.preview?.preview_id || null)
+    setNotice('Preferences saved.')
+  }
+
+  const track = async (id: string) => {
+    if (!token) return
+    setBusy(true)
+    setError('')
+    try {
+      const order = await request<Order>(`/api/orders/${id}`, token)
+      setOrders((list) => list.map((o) => (o.id === id ? order : o)))
+    } catch (err) {
+      setError(friendlyError(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const cancel = async (id: string) => {
+    if (!token) return
+    setBusy(true)
+    setError('')
+    try {
+      const order = await request<Order>(`/api/orders/${id}/cancel`, token, { method: 'POST' })
+      setOrders((list) => list.map((o) => (o.id === id ? order : o)))
+    } catch (err) {
+      setError(friendlyError(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!token) return <AuthView onAuth={auth} />
+
+  const pending = [...turns].reverse().find((t) => t.preview)?.preview
+  const pendingVisible = Boolean(
+    pending &&
+      turns.at(-1)?.preview?.preview_id === pending.preview_id &&
+      pending.preview_id !== invalidatedPreview &&
+      new Date(pending.expires_at) > new Date(),
+  )
+
+  const choose = (v: View) => {
+    setView(v)
+    setMobileMenu(false)
+    setMobileCart(false)
+    if (v === 'orders') void refresh()
+  }
+
+  const itemCount = cart.lines.reduce((acc, line) => acc + line.quantity, 0)
+  const activeOrdersCount = orders.filter((o) => !['DELIVERED', 'CANCELLED'].includes(o.status)).length
+  const showCartDock = view === 'discover' || view === 'chat'
+
+  const cartElement = (
+    <CartPanel
+      cart={cart}
+      profile={profile}
+      restaurantsCache={restaurantsCache}
+      busy={busy}
+      onQuantity={(id, n) => void updateCart(`/api/cart/items/${encodeURIComponent(id)}`, 'PATCH', { quantity: n })}
+      onRemove={(id) => void updateCart(`/api/cart/items/${encodeURIComponent(id)}`, 'DELETE')}
+      onClear={() => void updateCart('/api/cart', 'DELETE')}
+      onCheckout={() => {
+        setMobileCart(false)
+        setView('chat')
+        void send('Show my cart and checkout preview')
+      }}
+    />
+  )
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <button
+          type="button"
+          className="mobile-menu-btn"
+          aria-label="Open menu"
+          onClick={() => setMobileMenu(true)}
+        >
+          <Menu size={18} />
+        </button>
+
+        <button
+          type="button"
+          className="brand"
+          onClick={() => choose('discover')}
+          aria-label="Twiggy Genie Home"
+        >
+          <BrandLogo />
+        </button>
+
+        <nav className="topbar-nav" aria-label="Main navigation">
+          <button
+            type="button"
+            className={`nav-tab ${view === 'discover' ? 'active' : ''}`}
+            onClick={() => choose('discover')}
+          >
+            <Compass size={15} /> Discover
+          </button>
+          <button
+            type="button"
+            className={`nav-tab ${view === 'chat' ? 'active' : ''}`}
+            onClick={() => choose('chat')}
+          >
+            <MessageSquare size={15} /> Genie chat
+          </button>
+          <button
+            type="button"
+            className={`nav-tab ${view === 'orders' ? 'active' : ''}`}
+            onClick={() => choose('orders')}
+          >
+            <Package size={15} /> My orders
+            {activeOrdersCount > 0 && <span className="nav-count tabular">{activeOrdersCount}</span>}
+          </button>
+          <button
+            type="button"
+            className={`nav-tab ${view === 'profile' ? 'active' : ''}`}
+            onClick={() => choose('profile')}
+          >
+            <SlidersHorizontal size={15} /> Preferences
+          </button>
+        </nav>
+
+        <div className="topbar-right">
+          <button
+            type="button"
+            className="profile-chip"
+            onClick={() => choose('profile')}
+            title="Edit delivery & dietary preferences"
+          >
+            <MapPin size={14} />
+            <span>
+              {profile ? `${profile.city} · ${profile.diet} · ${rupees(profile.budget)}` : 'Loading…'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="mobile-cart-btn"
+            aria-label="Open cart"
+            onClick={() => setMobileCart(true)}
+          >
+            <ShoppingBag size={18} />
+            {itemCount > 0 && <b className="tabular">{itemCount}</b>}
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm desktop-logout"
+            onClick={() => void logout()}
+          >
+            <LogOut size={15} /> Log out
+          </button>
+        </div>
+      </header>
+
+      {(error || notice) && (
+        <div className="banner-wrap">
+          {error && (
+            <div className="alert alert-error" role="alert">
+              <span>{error}</span>
+              <button type="button" onClick={() => setError('')} aria-label="Dismiss error">
+                <X size={16} />
+              </button>
+            </div>
+          )}
+          {notice && (
+            <div className="alert alert-success" role="status">
+              <span>{notice}</span>
+              <button type="button" onClick={() => setNotice('')} aria-label="Dismiss notice">
+                <X size={16} />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="workspace">
+        <main className="workspace-main">
+          {view === 'discover' ? (
+            <DiscoverView
+              token={token}
+              profile={profile}
+              cart={cart}
+              busy={busy}
+              restaurantsCache={restaurantsCache}
+              onRestaurantsLoaded={setRestaurantsCache}
+              onAddDish={(dishId) => void updateCart('/api/cart/items', 'POST', { dish_id: dishId, quantity: 1 })}
+              onSetQuantity={(dishId, quantity) =>
+                void updateCart(`/api/cart/items/${encodeURIComponent(dishId)}`, 'PATCH', { quantity })
+              }
+              onRemoveDish={(dishId) =>
+                void updateCart(`/api/cart/items/${encodeURIComponent(dishId)}`, 'DELETE')
+              }
+              onAskGenie={askGenie}
+              onError={setError}
+            />
+          ) : view === 'chat' ? (
+            <GenieView
+              profile={profile}
+              turns={turns}
+              limits={limits}
+              input={input}
+              busy={busy}
+              streamText={streamText}
+              liveEvents={liveEvents}
+              pendingPreview={pending}
+              pendingVisible={pendingVisible}
+              onInputChange={setInput}
+              onSend={(msg, pid) => void send(msg, pid)}
+              onNewChat={() => void newChat()}
+              onBrowse={() => choose('discover')}
+            />
+          ) : view === 'orders' ? (
+            <OrdersView
+              orders={orders}
+              loading={ordersLoading}
+              busy={busy}
+              onTrack={(id) => void track(id)}
+              onCancel={(id) => void cancel(id)}
+              onBrowse={() => choose('discover')}
+            />
+          ) : profile ? (
+            <ProfileView
+              key={profile.user_id + profile.city + profile.budget + profile.diet}
+              profile={profile}
+              onSave={saveProfile}
+              onError={setError}
+            />
+          ) : (
+            <div className="page-wrap">
+              <div className="skeleton-card">
+                <div className="skeleton" style={{ height: 22, width: '35%' }} />
+                <div className="skeleton" style={{ height: 180, width: '100%' }} />
+              </div>
+            </div>
+          )}
+
+          {showCartDock && itemCount > 0 && (
+            <div className="mobile-cart-bar">
+              <div>
+                <strong className="tabular">
+                  {itemCount} {itemCount === 1 ? 'item' : 'items'} · {money(cart.totals.total_paise)}
+                </strong>
+                <small>{cart.eta_minutes ? `Est. ${cart.eta_minutes} min` : 'Ready to review'}</small>
+              </div>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setMobileCart(true)}>
+                View cart
+              </button>
+            </div>
+          )}
+        </main>
+
+        {showCartDock && cartElement}
+      </div>
+
+      {mobileMenu && (
+        <div className="mobile-nav-drawer">
+          <button
+            type="button"
+            aria-label="Close menu"
+            className="scrim"
+            onClick={() => setMobileMenu(false)}
+          />
+          <div className="drawer-sheet left">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
+              <BrandLogo />
+              <button
+                type="button"
+                className="drawer-close-btn"
+                aria-label="Close menu"
+                onClick={() => setMobileMenu(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <nav style={{ display: 'grid', gap: 4 }}>
+              <button
+                type="button"
+                className={`nav-tab ${view === 'discover' ? 'active' : ''}`}
+                onClick={() => choose('discover')}
+              >
+                <Compass size={16} /> Discover
+              </button>
+              <button
+                type="button"
+                className={`nav-tab ${view === 'chat' ? 'active' : ''}`}
+                onClick={() => choose('chat')}
+              >
+                <MessageSquare size={16} /> Genie chat
+              </button>
+              <button
+                type="button"
+                className={`nav-tab ${view === 'orders' ? 'active' : ''}`}
+                onClick={() => choose('orders')}
+              >
+                <Package size={16} /> My orders
+                {activeOrdersCount > 0 && <span className="nav-count tabular">{activeOrdersCount}</span>}
+              </button>
+              <button
+                type="button"
+                className={`nav-tab ${view === 'profile' ? 'active' : ''}`}
+                onClick={() => choose('profile')}
+              >
+                <SlidersHorizontal size={16} /> Preferences
+              </button>
+            </nav>
+
+            <div style={{ marginTop: 'auto', borderTop: '1px solid var(--border)', paddingTop: 14 }}>
+              {profile && (
+                <div style={{ fontSize: '0.8rem', color: 'var(--muted)', marginBottom: 10 }}>
+                  <strong style={{ display: 'block', color: 'var(--ink)' }}>{profile.city}</strong>
+                  <span>
+                    {profile.diet} · {rupees(profile.budget)} budget
+                  </span>
+                </div>
+              )}
+              <button type="button" className="btn btn-outline btn-wide btn-sm" onClick={() => void logout()}>
+                <LogOut size={14} /> Log out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {mobileCart && (
+        <div className="mobile-cart-drawer">
+          <button
+            type="button"
+            className="scrim"
+            aria-label="Close cart"
+            onClick={() => setMobileCart(false)}
+          />
+          <div className="drawer-sheet right">
+            <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '12px 16px 0' }}>
+              <button
+                type="button"
+                className="drawer-close-btn"
+                onClick={() => setMobileCart(false)}
+                aria-label="Close cart"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            {cartElement}
+          </div>
+        </div>
+      )}
+    </div>
+  )
 }
