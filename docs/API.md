@@ -15,7 +15,7 @@ Both searches accept these query parameters.
 
 | Parameters | Behavior |
 | --- | --- |
-| `city`, `cuisine`, `q` | Case-insensitive city and cuisine matches. `q` matches part of the restaurant name on restaurant search and part of the dish name on dish search. The authenticated profile sets the delivery city. |
+| `city`, `cuisine`, `q`, `dish_q` | Case-insensitive city and cuisine matches. `q` matches part of the restaurant name on restaurant search and part of the dish name on dish search. `dish_q` additionally requires a matching dish name when searching restaurants. The authenticated profile sets the delivery city. |
 | `diet`, `veg_type`, `exclude_allergens` | Diet narrows the profile diet. `veg_type` matches `veg`, `egg` or `nonveg`. Repeat `exclude_allergens` for multiple labels. Requested exclusions add to the profile exclusions. |
 | `min_price`, `max_price` | Inclusive per-dish limits in rupees. |
 | `min_spice`, `max_spice` | Inclusive dataset scale from 0 to 5. |
