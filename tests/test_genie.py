@@ -1,13 +1,15 @@
 import asyncio
 import json
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import httpx
 import pytest
 
-from app import provider
+from app import db, provider
 from app.chat_rules import parse_limits
-from scripts.mcp_smoke import EXPECTED_TOOLS, evaluator_token
+from app.models import Dish, Restaurant
+from scripts.mcp_smoke import EXPECTED_TOOLS, call, connect, evaluator_token
 
 pytestmark = pytest.mark.anyio
 
@@ -98,6 +100,58 @@ async def test_multi_turn_edits_and_consent(running_app, model):
         history = await client.get("/api/chat/history")
         assert "confirmation_id" not in history.text
         assert len(history.json()["turns"]) == 8
+
+
+async def test_restaurant_discovery_uses_ist_overnight_hours_without_dish_search(running_app, now, model):
+    with db.session_factory().begin() as session:
+        session.get(Restaurant, "R1").open_hours = "18:00-02:00"
+    async with await account(running_app) as client:
+        now[0] = datetime(2026, 12, 26, 20, 29, tzinfo=UTC)
+        opened = await send(client, "any restraurant open ?")
+        assert [r["id"] for r in opened["restaurants"] if r["is_open"]] == ["R1"]
+        assert [event["tool"] for event in opened["events"]] == ["view_cart", "search_restaurants"]
+        assert "dish_q" not in opened["events"][-1]["arguments"]
+
+        now[0] = datetime(2026, 12, 26, 20, 30, tzinfo=UTC)
+        closed = await send(client, "any restaurants open?")
+        assert not closed["restaurants"] and not closed["cart"]["lines"]
+        assert "No matching kitchens are open" in closed["reply"]
+        assert "Test Kitchen · 18:00-02:00 IST" in closed["reply"]
+        assert closed["events"][-1]["arguments"]["available_only"] is False
+        assert not model.contexts
+
+
+async def test_named_dish_diet_conflict_and_safe_alternatives(running_app, model):
+    with db.session_factory().begin() as session:
+        session.get(Dish, "D3").name = "Butter Chicken"
+    token = await evaluator_token(running_app, budget=150)
+    async with connect(running_app, token) as mcp:
+        result = await call(mcp, "search_restaurants", dish_q="butter chicken", available_only=False)
+        assert result == {"restaurants": [], "diet_conflict": True}
+        result = await call(mcp, "search_restaurants", dish_q="butter chicken", available_only=False, max_price=50)
+        assert result == {"restaurants": [], "diet_conflict": False}
+    async with await account(running_app, budget=150) as client:
+        model.steps += [tool("search_restaurants", dish_q="butter chicken"), answer(no_match=True)]
+        result = await send(client, "butter chicken?")
+        assert "conflicts with your dietary preferences" in result["reply"]
+        assert [r["id"] for r in result["restaurants"]] == ["R1"]
+        searches = [e["arguments"] for e in result["events"] if e["tool"] == "search_restaurants"]
+        assert searches[0]["dish_q"] == searches[1]["dish_q"] == "butter chicken"
+        assert "dish_q" not in searches[-1] and all(float(s["max_price"]) == 150 for s in searches)
+        assert not result["cart"]["lines"]
+        assert not (await client.get("/api/orders")).json()
+
+
+async def test_empty_filtered_search_keeps_safety_filters_and_asks_a_question(running_app, model):
+    async with await account(running_app, budget=50) as client:
+        model.steps += [tool("search_restaurants", dish_q="test dish"), answer(no_match=True)]
+        result = await send(client, "Test dish only veg, no peanuts, within 20 minutes")
+        assert result["reply"].count("?") == 1 and "current filters" in result["reply"]
+        assert not result["restaurants"]
+        open_search, closed_search = [e["arguments"] for e in result["events"] if e["tool"] == "search_restaurants"]
+        keys = {"dish_q", "max_price", "exclude_allergens", "diet", "max_eta_minutes"}
+        assert {k: open_search[k] for k in keys} == {k: closed_search[k] for k in keys}
+        assert float(closed_search["max_price"]) == 50 and closed_search["exclude_allergens"] == ["peanut"]
 
 
 async def test_consent_is_not_a_model_action(running_app, model):

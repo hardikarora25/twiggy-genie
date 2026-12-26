@@ -21,6 +21,12 @@ MUTATION = re.compile(
 NEGATED = re.compile(r"\b(?:do not|don['’]t|never|mat|nahi|nahin|track|cancel|status)\b|मत |नहीं |रद्द", re.I)
 REMOVE = re.compile(r"\b(?:remove|delete|hatao)\b|हटा", re.I)
 SWAP = re.compile(r"\b(?:replace|swap|badal)\b|बदल", re.I)
+RESTAURANT_DISCOVERY = re.compile(
+    r"(?:any|are (?:any|there any)|which|what) (?:open )?(?:restaurants?|restraurants?)"
+    r"(?: (?:are )?open)?(?: (?:now|near me|for delivery|right now))?"
+    r"|(?:show(?: me)?|list|find|browse) (?:some |any |the )?(?:open )?restaurants?"
+    r"(?: (?:open|near me|for delivery|right now))?"
+)
 AMOUNT = re.compile(
     r"(?P<prefix>under|below|less than|up to|at most|budget(?: of| is)?|within|max(?:imum)?|"
     r"बजट|से कम)?\s*(?P<currency>₹|rs\.?|inr)?\s*(?P<price>\d+(?:\.\d{1,2})?)"

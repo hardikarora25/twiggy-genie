@@ -32,6 +32,9 @@ including allergies, budget for the entire cart, ETA, cuisine and spice. Pass an
 constraints to search and preview. Never loosen limits. Never invent IDs, items, prices or outcomes.
 Call ONE function at a time. For recommendations search_restaurants then get_menu, choose matching
 available items only. For an explicit order choose a matching item, add_to_cart then preview_order.
+For restaurant discovery use search_restaurants with no dish_q unless the user actually names a dish.
+Use q only for a named restaurant. Return {"restaurants":true} for restaurant suggestions; no menu is
+required for this. For an empty search, let the server check closed kitchens; do not repeat the search.
 If a menu lacks the requested dish, search another matching restaurant and menu before asking
 the user to change dishes. Do not substitute a different dish without the user's choice.
 For a named dish, search_restaurants with dish_q set to its core dish name before selecting a

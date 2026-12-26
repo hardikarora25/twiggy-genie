@@ -141,6 +141,7 @@ def view_dish(dish: Dish, restaurant: Restaurant, open_now: bool, travel: int, o
 
 def matching_dishes(
     db: Session, profile: Profile, filters: CatalogueFilters, now: datetime, *, restaurant_search: bool,
+    diet_conflicts_only: bool = False,
 ) -> Iterator[tuple[Restaurant, bool, list[DishView]]]:
     excluded = exclusions([*profile.allergens, *filters.exclude_allergens])
     city = city_key(profile.city)
@@ -167,8 +168,8 @@ def matching_dishes(
             if (restaurant_search or (dish.rating >= filters.min_rating and term in dish.name.casefold()))
             and dish_term in dish.name.casefold()
             and (filters.veg_type is None or dish.veg_type == filters.veg_type)
-            and respects_diet(dish, profile.diet)
-            and (filters.diet is None or respects_diet(dish, filters.diet))
+            and (respects_diet(dish, profile.diet)
+                 and (filters.diet is None or respects_diet(dish, filters.diet))) != diet_conflicts_only
             and respects_allergens(dish, excluded)
             and filters.min_price <= dish.price
             and (filters.max_price is None or dish.price <= filters.max_price)
@@ -200,6 +201,17 @@ def search_dishes(db: Session, profile: Profile, filters: CatalogueFilters, now:
     ]
     matches.sort(key=lambda dish: (-dish.rating, dish.id))
     return matches[filters.offset:filters.offset + filters.limit]
+
+
+def named_dish_conflicts_with_diet(
+    db: Session, profile: Profile, filters: CatalogueFilters, now: datetime,
+) -> bool:
+    """Return a reason only. Never expose incompatible dishes or restaurants."""
+    if not filters.dish_q or filters.offset or filters.available_only:
+        return False
+    return next(matching_dishes(
+        db, profile, filters, now, restaurant_search=True, diet_conflicts_only=True,
+    ), None) is not None
 
 
 def get_menu(db: Session, profile: Profile, restaurant_id: str, now: datetime) -> MenuView:

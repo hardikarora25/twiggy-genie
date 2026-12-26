@@ -58,6 +58,8 @@ In FastAPI's `/docs`, authorize with a fresh evaluator token and use `POST /api/
 
 [Chat API and SSE events](docs/API.md#genie-chat) cover history, constraints, live tool events and cart updates. Ordinary tests use a scripted model and require no provider credentials. To run a real Gemini smoke test, start the test database as below, extract the dataset and run `uv run --locked --env-file .env pytest -q tests/live_genie.py`. This opt-in test uses API quota and places a simulated order in an isolated schema.
 
+Ask “Any restaurants open?” to browse kitchens without naming a dish. Genie checks opening hours in IST, can show closed kitchens and their listed hours for later, and explains a catalogue-confirmed dietary conflict before suggesting compatible alternatives.
+
 ## MCP access for judges
 
 Start the seeded application with the PostgreSQL configuration above. Use the same base URL for the token request and the MCP server. Locally the base URL is `http://127.0.0.1:8000`. For a hosted server set `MCP_PUBLIC_HOST` to its public hostname, including a port if present, and forward the original Host and Authorization headers.

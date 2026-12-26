@@ -83,7 +83,7 @@ The brief fixes the eight names and confirmation sequence. Twiggy Genie's argume
 
 | Tool | Arguments | Successful structured result |
 | --- | --- | --- |
-| `search_restaurants` | Optional [catalogue filters](#catalogue), with `exclude_allergens` as a string array. | `restaurants` array with IDs, ratings, hours, open state, lowest matching rupee prices and ETA. |
+| `search_restaurants` | Optional [catalogue filters](#catalogue), with `exclude_allergens` as a string array. Omit `dish_q` to browse restaurants independently of dish names. | `restaurants` array with IDs, ratings, hours, open state, lowest matching rupee prices and ETA. A first-page named dish search with `available_only: false` can return `diet_conflict: true` when the only otherwise matching dishes conflict with active dietary rules. Incompatible dishes and restaurants are excluded from the result. |
 | `get_menu` | Required `restaurant_id`. | `restaurant` summary and profile-compatible `dishes` with rupee prices, ETA and availability. Free-form restaurant descriptions are omitted. |
 | `add_to_cart` | Required `dish_id`. Optional `quantity` (1–99, default 1), `action` (`add` by default, `set` or `remove`). Removal ignores quantity. For a swap use `add` with `replace_dish_id` naming the previous line. Optional `limits` accepts the preview fields and applies to adds and sets. Failed validation rolls back the entire swap. | Updated cart. |
 | `view_cart` | `{}` | Current cart with revision, restaurant ID, lines, totals in paise and ETA. |

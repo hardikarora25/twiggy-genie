@@ -62,6 +62,7 @@ class OrderInput(EmptyInput):
 
 class SearchResult(BaseModel):
     restaurants: list[catalogue.RestaurantMatch]
+    diet_conflict: bool = False
 
 
 class MenuResult(BaseModel):
@@ -126,7 +127,12 @@ async def list_tools() -> list[types.Tool]:
 def execute_tool(session: Session, owner_id: UUID, name: str, data: BaseModel) -> BaseModel:
     if isinstance(data, catalogue.CatalogueFilters):
         profile = session.get(Profile, owner_id)
-        return SearchResult(restaurants=catalogue.search_restaurants(session, profile, data, commerce_now()))
+        now = commerce_now()
+        restaurants = catalogue.search_restaurants(session, profile, data, now)
+        return SearchResult(
+            restaurants=restaurants,
+            diet_conflict=not restaurants and catalogue.named_dish_conflicts_with_diet(session, profile, data, now),
+        )
     if isinstance(data, MenuInput):
         profile = session.get(Profile, owner_id)
         menu = catalogue.get_menu(session, profile, data.restaurant_id, commerce_now())

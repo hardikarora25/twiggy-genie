@@ -62,6 +62,7 @@ class Turn:
         self.events = []
         self.cart = None
         self.restaurants = []
+        self.last_search = None
         self.menu = {}
         self.answer = {}
         self.usage = {}
@@ -181,6 +182,7 @@ class Turn:
                 raise CommerceError(409, "cancel_denied", "To cancel, type cancel followed by the order ID.")
         value = await self.call(name, args)
         if name == "search_restaurants":
+            self.last_search = (args, value)
             self.restaurants = value["restaurants"]
         if name == "get_menu":
             value["dishes"] = [d for d in value["dishes"] if self.allowed(d)]
@@ -194,7 +196,81 @@ class Turn:
             return None
         return value
 
-    def finish(self, answer):
+    def closed_kitchens(self, restaurants):
+        return "\n".join(
+            f"{rules.for_model(r['name'])} · {r['open_hours']} IST"
+            for r in restaurants if r["dataset_is_open"] and not r["is_open"]
+        )
+
+    async def finish_search(self, discovery=False):
+        if self.last_search is None:
+            self.answer = {"reply": self.say(
+                "Would you like to browse restaurants or look for a particular dish?",
+                "क्या आप रेस्तराँ देखना चाहते हैं या कोई खास व्यंजन ढूँढ रहे हैं?",
+                "Restaurants browse karna hai ya koi khaas dish dhoondhni hai?")}
+            return
+
+        args, found = self.last_search
+        reason = "open_matches" if found["restaurants"] else "no_matches"
+        if found["restaurants"] and discovery:
+            reply = self.say(
+                "These kitchens are open and have options that fit your preferences. Which menu would you like to see?",
+                "इन खुले रेस्तराँ में आपकी पसंद के विकल्प हैं। आप किसका मेन्यू देखना चाहेंगे?",
+                "Ye kitchens open hain aur aapki preferences ke options hain. Kaunsa menu dekhein?")
+        else:
+            reply = self.say(
+                "I found no matching options with your current filters. Would you like to try a different dish or cuisine?",
+                "मौजूदा फ़िल्टर में कोई विकल्प नहीं मिला। क्या आप कोई दूसरा व्यंजन या व्यंजन शैली देखना चाहेंगे?",
+                "Current filters mein match nahi mila. Koi doosri dish ya cuisine dekhein?")
+            if not found["restaurants"] and len(self.events) < MAX_CALLS:
+                # Keep diet, allergens, budget and delivery filters when checking hours.
+                later = await self.call("search_restaurants", args | {"available_only": False, "limit": 4})
+                closed = self.closed_kitchens(later["restaurants"])
+                if closed:
+                    reason = "matching_kitchens_closed"
+                    reply = self.say(
+                        "No matching kitchens are open right now. These matches are closed. Listed hours:",
+                        "अभी कोई मेल खाता रेस्तराँ खुला नहीं है। इनके खुलने के समय:",
+                        "Abhi koi matching kitchen open nahi hai. Inke listed hours:") + "\n" + closed
+                    reply += "\n" + self.say("Would you like to browse a menu for later?",
+                                              "क्या आप बाद के लिए मेन्यू देखना चाहेंगे?",
+                                              "Baad ke liye menu dekhein?")
+                elif later["diet_conflict"]:
+                    reason = "named_dish_diet_conflict"
+                    reply = self.say(
+                        "That dish conflicts with your dietary preferences.",
+                        "यह व्यंजन आपकी आहार संबंधी पसंद से मेल नहीं खाता।",
+                        "Ye dish aapki dietary preferences se match nahi karti.")
+                    if len(self.events) < MAX_CALLS:
+                        alternative_args = {
+                            key: value for key, value in args.items() if key not in {"dish_q", "veg_type", "offset"}
+                        }
+                        alternatives = await self.call(
+                            "search_restaurants", alternative_args | {"available_only": True, "limit": 4},
+                        )
+                        self.restaurants = alternatives["restaurants"]
+                        if self.restaurants:
+                            reply += " " + self.say(
+                                "These open kitchens have options that fit your preferences.",
+                                "इन खुले रेस्तराँ में आपकी पसंद के विकल्प हैं।",
+                                "In open kitchens mein aapki preferences ke options hain.")
+                        elif len(self.events) < MAX_CALLS:
+                            later_alternatives = await self.call(
+                                "search_restaurants", alternative_args | {"available_only": False, "limit": 4},
+                            )
+                            if closed := self.closed_kitchens(later_alternatives["restaurants"]):
+                                reply += "\n" + self.say(
+                                    "These kitchens have compatible options, but are closed now. Listed hours:",
+                                    "इन रेस्तराँ में आपकी पसंद के विकल्प हैं, लेकिन अभी बंद हैं। खुलने के समय:",
+                                    "In kitchens mein aapki preferences ke options hain, par abhi band hain. Listed hours:")
+                                reply += "\n" + closed
+                    reply += "\n" + self.say("Would you like a dish that fits your preferences?",
+                                              "क्या आप अपनी पसंद के अनुसार कोई व्यंजन देखना चाहेंगे?",
+                                              "Aapki preferences ke hisaab se koi dish dekhein?")
+        logger.info("Genie search outcome: %s", reason)
+        self.answer = {"reply": reply}
+
+    async def finish(self, answer):
         ids = answer.get("dish_ids", [])
         if ids:
             if not isinstance(ids, list) or any(not isinstance(i, str) or i not in self.menu
@@ -206,9 +282,8 @@ class Turn:
             self.answer = {"options": options, "reply": "\n".join(lines)}
         elif answer.get("cart") is True:
             self.answer = {"reply": display_cart(self.cart)}
-        elif answer.get("no_match") is True:
-            self.answer = {"reply": self.say("No match found. Try another dish?", "कोई मेल नहीं मिला। कुछ और?",
-                                             "Match nahi mila. Kuch aur try karein?")}
+        elif answer.get("restaurants") is True or answer.get("no_match") is True:
+            await self.finish_search(discovery=answer.get("restaurants") is True)
         else:
             question = answer.get("question")
             if (not isinstance(question, str) or not question.endswith("?") or question.count("?") != 1
@@ -228,7 +303,7 @@ class Turn:
         for _ in range(MAX_ROUNDS):
             decision = await model.generate()
             if not decision.calls:
-                self.finish(decision.answer or {})
+                await self.finish(decision.answer or {})
                 return
             if len(decision.calls) > MAX_CALLS - len(self.events):
                 raise provider.ProviderFailure("tool_limit")
@@ -259,6 +334,9 @@ class Turn:
             self.fail("approval_declined", "Approval cancelled. Send edits in a new message.")
         elif re.fullmatch(r"(?:make it|change it to) (?:\d+|\w+)", self.text) and len(self.cart["lines"]) != 1:
             self.answer = {"reply": "Which dish should I change?"}
+        elif rules.RESTAURANT_DISCOVERY.fullmatch(self.text.replace("?", "").strip()):
+            await self.execute("search_restaurants", {})
+            await self.finish_search(discovery=True)
         else:
             tools = (await self.client.list_tools()).tools
             if {t.name for t in tools} != set(TOOLS):
