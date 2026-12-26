@@ -195,6 +195,9 @@ async def test_concurrency_and_limits(running_app, model, monkeypatch):
 
 
 def test_text_caps():
+    from app.chat_rules import MUTATION
+    assert MUTATION.search("chicken biryani for two")
+    assert not MUTATION.search("show me the menu")
     assert parse_limits("under 300").max_total_paise == 29999
     assert parse_limits("up to ₹2,000").max_total_paise == 200000
     assert parse_limits("30 मिनट में").max_eta_minutes == 30

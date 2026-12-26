@@ -126,3 +126,12 @@ async def test_concurrent_clients_and_high_value_confirmation(running_app):
         assert (await call(alice, "track_order", order_id=placed["id"]))["status"] == "PLACED"
         assert (await call(bob, "view_cart")) == carts[1]
         assert (await call(alice, "view_cart"))["lines"] == []
+
+
+async def test_restaurant_search_can_match_an_actual_dish_name(running_app):
+    token = await evaluator_token(running_app)
+    async with connect(running_app, token) as client:
+        matches = await call(client, 'search_restaurants', dish_q='Test dish')
+        assert [item['id'] for item in matches['restaurants']] == ['R1']
+        missing = await call(client, 'search_restaurants', dish_q='not on the menu')
+        assert missing['restaurants'] == []
