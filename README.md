@@ -101,11 +101,9 @@ docker compose --profile test stop postgres-test
 
 ## Dataset and submission
 
-Extract the official Twiggy Genie v1 files from the India AI Open Round 2 portal into `data/raw/`. The directory is Git-ignored. The health endpoint runs independently of the data. See the [schema audit](docs/DATA.md), [competition checklist](docs/BRIEF.md), [architecture](ARCHITECTURE.md) and [evaluation plan](docs/EVALS.md).
+Extract the official Twiggy Genie v1 files from the India AI Open Round 2 portal into `data/raw/`. The directory is Git-ignored. The health endpoint runs independently of the data. See the [schema audit](docs/DATA.md), [architecture](ARCHITECTURE.md), and [evaluation plan](docs/EVALS.md).
 
-Round 2 requires a fresh public repository, a live link, a short project summary and an AI walkthrough. The signed-in form screenshot shows 27 December at 11:59 p.m. IST. The public rules list 26 December at the same time. [Competition brief](docs/BRIEF.md#submission) · [Public rules](https://acciojob.com/aiopen/rules)
-
-See the [AI usage log](docs/AI_USAGE.md) for the development assistance and checks recorded so far.
+See the [AI usage log](docs/AI_USAGE.md) for how AI tooling was used across the project.
 
 ## Frontend
 

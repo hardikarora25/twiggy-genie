@@ -40,7 +40,7 @@ The menu adapter omits restaurant descriptions. All other returned text is untru
 
 ```mermaid
 flowchart TD
-  U[Future chat UI] -->|Authenticated stream| G[FastAPI Genie]
+  U[React chat UI] -->|Authenticated stream| G[FastAPI Genie]
   G <-->|Tool proposals and results| L[Model provider]
   G -->|MCP client| M[Authenticated /mcp]
   I[MCP Inspector] --> M
@@ -49,7 +49,7 @@ flowchart TD
   S --> D[(PostgreSQL)]
 ```
 
-One FastAPI deployment hosts chat, REST and the MCP ASGI application. The future UI can consume the [chat stream](docs/API.md#genie-chat). The current controller emits tool and cart events immediately, then validated reply lines. Raw model output stays internal.
+One FastAPI deployment hosts chat, REST and the MCP ASGI application. The React UI consumes the [chat stream](docs/API.md#genie-chat). The current controller emits tool and cart events immediately, then validated reply lines. Raw model output stays internal.
 
 ## Conversation and provider
 
