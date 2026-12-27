@@ -44,8 +44,19 @@ def display_cart(cart):
     lines = [f"{line['quantity']} × {line['name']} · ₹{line['line_total_paise']/100:.2f}" for line in cart["lines"]]
     lines.append(f"₹{cart['totals']['total_paise']/100:.2f}")
     if cart.get("eta_minutes") is not None:
-        lines.append(f"ETA {cart['eta_minutes']} min")
+        lines.append(estimate_text(cart))
     return "\n".join(lines)
+
+
+def estimate_text(item):
+    label = {"city_average": "city estimate", "address_coordinates": "address estimate"}.get(item.get("eta_origin"))
+    return f"ETA {item['eta_minutes']} min" + (f" ({label})" if label else "")
+
+
+def transport_error_types(error):
+    if isinstance(error, BaseExceptionGroup):
+        return ", ".join(transport_error_types(child) for child in error.exceptions)
+    return type(error).__name__
 
 
 class Turn:
@@ -170,7 +181,7 @@ class Turn:
                 raise CommerceError(409, "edit_limit", "Check the updated cart before another edit.")
             if data.action == "add" and data.dish_id not in self.menu and not any(
                 d["id"] == data.dish_id for turn in self.history[-4:] for d in turn.get("options", [])
-            ) and data.dish_id.casefold() not in self.text.split():
+            ) and not re.search(r"(?<![\w-])" + re.escape(data.dish_id.casefold()) + r"(?![\w-])", self.text):
                 raise CommerceError(409, "menu_required", "Choose a dish from a matching menu first.")
             self.limits = rules.tighter(self.limits, data.limits or CheckoutLimits())
             args = args | {"limits": self.limits.model_dump()}
@@ -277,7 +288,7 @@ class Turn:
                                                 or not self.allowed(self.menu[i]) for i in ids):
                 raise provider.ProviderFailure("ungrounded_reply")
             options = [self.menu[i] for i in dict.fromkeys(ids)][:4]
-            lines = [f"{d['name']} · ₹{d['price']} · {d['eta_minutes']} min · 🌶 {d['spice_level']}/5" for d in options]
+            lines = [f"{d['name']} · ₹{d['price']} · {estimate_text(d)} · 🌶 {d['spice_level']}/5" for d in options]
             lines.append(self.say("Which dish would you like?", "कौन सा व्यंजन चाहिए?", "Kaunsi dish chahiye?"))
             self.answer = {"options": options, "reply": "\n".join(lines)}
         elif answer.get("cart") is True:
@@ -367,7 +378,7 @@ class Turn:
                                 self.fail(str(exc), "Please retry later." if str(exc) == "rate_limited"
                                           else "Check your cart and try again.")
         except Exception as exc:
-            logger.warning("Genie transport failure (%s)", type(exc).__name__)
+            logger.warning("Genie transport failure (%s)", transport_error_types(exc))
             if not self.answer.get("order"):
                 self.fail("turn_timeout" if isinstance(exc, TimeoutError) else "mcp_unavailable",
                           "Check your cart and order history before retrying.")

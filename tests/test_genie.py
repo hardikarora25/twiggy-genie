@@ -1,6 +1,6 @@
 import asyncio
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import httpx
@@ -326,3 +326,81 @@ async def test_new_chat_clears_history_without_touching_cart(running_app, model)
         assert reset.json()['pending_preview_id'] is None
         assert (await client.get('/api/cart')).json() == previous_cart
         assert (await send(client, 'yes'))['error']['code'] == 'preview_required'
+
+
+async def test_unknown_label_in_explicit_allergy_list_blocks_cart_edit(running_app, model):
+    async with await account(running_app, allergens=[]) as client:
+        for message in (
+            "I am allergic to peanuts and sesame; add D1",
+            "I'm allergic to dairy, I'm also allergic to sesame",
+            "Add D1 without peanuts or sesame",
+            "mujhe peanuts aur sesame se allergy hai, D1 daal do",
+            "मुझे मूंगफली और तिल से एलर्जी है।",
+        ):
+            result = await send(client, message)
+            assert result["error"]["code"] == "unknown_allergen"
+            assert result["cart"]["lines"] == []
+            assert [event["tool"] for event in result["events"]] == ["view_cart"]
+    assert not model.contexts
+    assert set(parse_limits("I'm allergic to peanuts, dairy and soy").exclude_allergens) == {
+        "peanut", "dairy", "soy",
+    }
+
+
+@pytest.mark.parametrize(("request_text", "approval", "option_question", "confirm_question"), [
+    ("Suggest a vegetarian dish", "yes", "Which dish would you like?", "Confirm this order?"),
+    ("मुझे शाकाहारी व्यंजन दिखाओ", "हाँ", "कौन सा व्यंजन चाहिए?", "इस ऑर्डर की पुष्टि करें?"),
+    ("mujhe kuch veg dikhao", "haan", "Kaunsi dish chahiye?", "Ye order confirm karein?"),
+])
+async def test_language_recommendation_and_consent(
+    running_app, model, request_text, approval, option_question, confirm_question,
+):
+    async with await account(running_app) as client:
+        model.steps += [tool("get_menu", restaurant_id="R1"), answer(dish_ids=["D1"])]
+        suggestion = await send(client, request_text)
+        assert suggestion["reply"].endswith(option_question) and suggestion["options"][0]["id"] == "D1"
+        edit = {"yes": "add D1", "हाँ": "D1 जोड़ दो", "haan": "D1 daal do"}[approval]
+        model.steps += [tool("add_to_cart", dish_id="D1"), tool("preview_order")]
+        quote = await send(client, edit)
+        assert quote["reply"].endswith(confirm_question)
+        assert (await client.get("/api/orders")).json() == []
+        assert (await send(client, approval, preview_id=quote["preview"]["preview_id"]))["order"]["status"] == "PLACED"
+
+
+async def test_history_hides_approval_after_out_of_chat_changes_or_expiry(running_app, model, now):
+    async with await account(running_app) as client:
+        ref = await preview(client, model)
+        assert (await client.get("/api/chat/history")).json()["pending_preview_id"] == ref
+        assert (await client.patch("/api/cart/items/D1", json={"quantity": 2})).status_code == 200
+        history = (await client.get("/api/chat/history")).json()
+        assert history["pending_preview_id"] is None and history["turns"][-1]["preview"]["preview_id"] == ref
+        model.steps += [tool("preview_order")]
+        ref = (await send(client, "checkout"))["preview"]["preview_id"]
+        profile = (await client.get("/api/profile")).json()
+        fields = {key: profile[key] for key in ("city", "diet", "allergens", "budget")}
+        assert (await client.put("/api/profile", json=fields | {"address": "New address"})).status_code == 200
+        assert (await client.get("/api/chat/history")).json()["pending_preview_id"] is None
+        model.steps += [tool("preview_order")]
+        fresh = (await send(client, "checkout"))["preview"]["preview_id"]
+        assert (await client.get("/api/chat/history")).json()["pending_preview_id"] == fresh
+        now[0] += timedelta(minutes=5)
+        assert (await client.get("/api/chat/history")).json()["pending_preview_id"] is None
+
+
+async def test_provider_failure_releases_turn_for_retry(running_app, model):
+    async with await account(running_app) as client:
+        for code in ("provider_timeout", "rate_limited"):
+            model.steps += [provider.ProviderFailure(code), answer(question="Which cuisine would you like?")]
+            failed = await send(client, "Suggest dinner")
+            assert failed["error"]["code"] == code and not failed["cart"]["lines"]
+            assert (await send(client, "Suggest dinner"))["reply"] == "Which cuisine would you like?"
+
+
+async def test_punctuated_explicit_dish_id_still_requires_an_exact_match(running_app, model):
+    async with await account(running_app) as client:
+        model.steps += [tool("add_to_cart", dish_id="D1"), tool("add_to_cart", dish_id="D1"), answer(cart=True)]
+        denied = await send(client, "Test dish (D10) cart mein daal do.")
+        assert denied["error"]["code"] == "menu_required" and not denied["cart"]["lines"]
+        added = await send(client, "Test dish (D1) cart mein daal do.")
+        assert added["cart"]["lines"][0]["dish_id"] == "D1"
+        assert "city estimate" in added["reply"]

@@ -11,6 +11,7 @@ import {
   Store,
 } from 'lucide-react'
 import { money, rupees } from '../api'
+import { estimateLabel } from '../delivery'
 import type { ChatLimits, Dish, Preview, Profile, Restaurant, ToolEvent, Turn } from '../types'
 import { VegMark } from './Icons'
 
@@ -62,7 +63,7 @@ function ChatRestaurantCards({
           <div>
             <strong>{r.name}</strong>
             <small className="tabular">
-              {r.cuisine} · ★ {r.rating.toFixed(1)} · {r.eta_minutes}m · From {rupees(r.min_price)}
+              {r.cuisine} · ★ {r.rating.toFixed(1)} · {estimateLabel(r.eta_minutes, r.eta_origin)} · From {rupees(r.min_price)}
             </small>
           </div>
           <ArrowRight size={15} style={{ color: 'var(--orange)', flexShrink: 0 }} />
@@ -86,7 +87,7 @@ function ChatDishCards({
           <div className="dish-card-top">
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <VegMark vegType={d.veg_type} />
-              <span className="tabular">{d.eta_minutes} min</span>
+              <span className="tabular">{estimateLabel(d.eta_minutes, d.eta_origin)}</span>
             </span>
             <span className="tabular" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontWeight: 700 }}>
               <Star size={11} fill="currentColor" style={{ color: 'var(--green)' }} /> {d.rating.toFixed(1)}
@@ -136,7 +137,7 @@ function PreviewCard({
 
       <h3>{s.restaurant_name}</h3>
       <p className="preview-sub">
-        {s.address || 'Saved delivery city'} · Est. {s.eta_minutes} min
+        {s.address || 'Saved delivery city'} · {estimateLabel(s.eta_minutes, s.eta_origin)}
       </p>
 
       <div className="preview-lines">

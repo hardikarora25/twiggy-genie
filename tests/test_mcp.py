@@ -9,7 +9,7 @@ import pytest
 
 from app import db
 from app.auth import token_digest
-from app.models import AuthSession
+from app.models import AuthSession, Dish
 from app.seed import seed_catalogue
 from scripts.mcp_smoke import EXPECTED_TOOLS, call, connect, evaluator_token, smoke
 
@@ -135,3 +135,19 @@ async def test_restaurant_search_can_match_an_actual_dish_name(running_app):
         assert [item['id'] for item in matches['restaurants']] == ['R1']
         missing = await call(client, 'search_restaurants', dish_q='not on the menu')
         assert missing['restaurants'] == []
+
+
+async def test_jain_and_incomplete_allergen_metadata_are_enforced_directly(running_app):
+    with db.session_factory().begin() as session:
+        session.get(Dish, "D1").jain_friendly = True
+        session.get(Dish, "D3").allergens = [None]
+    jain_token = await evaluator_token(running_app, diet="jain", allergens=[])
+    unrestricted_token = await evaluator_token(running_app, diet="nonveg", allergens=[])
+    async with connect(running_app, jain_token) as jain, connect(running_app, unrestricted_token) as nonveg:
+        await expect_error(jain, "add_to_cart", "diet_conflict", dish_id="D2")
+        assert [d["id"] for d in (await call(jain, "get_menu", restaurant_id="R1"))["dishes"]] == ["D1"]
+        await expect_error(nonveg, "add_to_cart", "allergen_conflict", dish_id="D3")
+        assert "D3" not in [d["id"] for d in (await call(nonveg, "get_menu", restaurant_id="R1"))["dishes"]]
+        assert (await call(nonveg, "view_cart"))["lines"] == []
+        await call(jain, "add_to_cart", dish_id="D1")
+        assert (await call(jain, "preview_order"))["summary"]["totals"]["total_paise"] == 10000

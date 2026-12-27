@@ -1,6 +1,15 @@
 import type { CatalogueQuery, ChatResult, Dish, MenuView, Restaurant } from './types'
 
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+export const SESSION_TOKEN_KEY = 'twiggy_token'
+export const SESSION_EXPIRED = 'twiggy-session-expired'
+
+function notifyExpiredSession(status: number, token: string | null) {
+  if (status === 401 && token && typeof window !== 'undefined' &&
+      sessionStorage.getItem(SESSION_TOKEN_KEY) === token) {
+    window.dispatchEvent(new Event(SESSION_EXPIRED))
+  }
+}
 
 export class ApiError extends Error {
   constructor(
@@ -23,6 +32,7 @@ export async function request<T>(path: string, token: string | null, init: Reque
     cache: 'no-store',
   })
   if (!response.ok) {
+    notifyExpiredSession(response.status, token)
     let error: { error?: { code?: string; message?: string } } = {}
     try {
       error = await response.json()
@@ -59,6 +69,7 @@ export async function streamChat(
     cache: 'no-store',
   })
   if (!response.ok) {
+    notifyExpiredSession(response.status, token)
     let error: { error?: { code?: string; message?: string } } = {}
     try {
       error = await response.json()
@@ -79,7 +90,7 @@ export async function streamChat(
   while (true) {
     const { value, done } = await reader.read()
     if (done) break
-    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
+    buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n')
     let end: number
     while ((end = buffer.indexOf('\n\n')) >= 0) {
       const frame = buffer.slice(0, end)

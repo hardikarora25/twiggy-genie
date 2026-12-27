@@ -33,6 +33,7 @@ export type Cart = {
   lines: CartLine[]
   totals: CartTotals
   eta_minutes: number | null
+  eta_origin?: string | null
 }
 
 export type Restaurant = {
@@ -98,6 +99,7 @@ export type Preview = {
     lines: CartLine[]
     totals: CartTotals
     eta_minutes: number
+    eta_origin?: string
   }
 }
 

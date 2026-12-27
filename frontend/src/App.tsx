@@ -10,7 +10,8 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react'
-import { ApiError, friendlyError, money, request, rupees, streamChat } from './api'
+import { ApiError, friendlyError, money, request, rupees, SESSION_EXPIRED, SESSION_TOKEN_KEY, streamChat } from './api'
+import { estimateLabel } from './delivery'
 import { AuthView } from './components/AuthView'
 import { CartPanel } from './components/CartPanel'
 import { DiscoverView } from './components/DiscoverView'
@@ -30,7 +31,7 @@ const defaultCart: Cart = {
   eta_minutes: null,
 }
 
-const initialToken = () => sessionStorage.getItem('twiggy_token')
+const initialToken = () => sessionStorage.getItem(SESSION_TOKEN_KEY)
 
 export default function App() {
   const [token, setToken] = useState<string | null>(initialToken)
@@ -45,14 +46,45 @@ export default function App() {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [sessionExpired, setSessionExpired] = useState(false)
   const [notice, setNotice] = useState('')
   const [streamText, setStreamText] = useState('')
   const [liveEvents, setLiveEvents] = useState<ToolEvent[]>([])
   const [mobileCart, setMobileCart] = useState(false)
   const [mobileMenu, setMobileMenu] = useState(false)
   const [invalidatedPreview, setInvalidatedPreview] = useState<string | null>(null)
+  const [pendingPreviewId, setPendingPreviewId] = useState<string | null>(null)
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const clearSession = useCallback((expired = false) => {
+    sessionStorage.removeItem(SESSION_TOKEN_KEY)
+    if (timer.current) clearTimeout(timer.current)
+    setToken(null)
+    setSessionExpired(expired)
+    setProfile(null)
+    setTurns([])
+    setLimits({})
+    setCart(defaultCart)
+    setOrders([])
+    setRestaurantsCache([])
+    setError('')
+    setNotice('')
+    setInput('')
+    setBusy(false)
+    setStreamText('')
+    setLiveEvents([])
+    setMobileCart(false)
+    setMobileMenu(false)
+    setInvalidatedPreview(null)
+    setPendingPreviewId(null)
+  }, [])
+
+  useEffect(() => {
+    const expired = () => clearSession(true)
+    window.addEventListener(SESSION_EXPIRED, expired)
+    return () => window.removeEventListener(SESSION_EXPIRED, expired)
+  }, [clearSession])
 
   const load = useCallback(async (t: string) => {
     setOrdersLoading(true)
@@ -63,16 +95,15 @@ export default function App() {
         request<ChatHistory>('/api/chat/history', t),
         request<Order[]>('/api/orders', t),
       ])
+      if (initialToken() !== t) return
       setProfile(p)
       setCart(c)
       setTurns(h.turns)
+      setPendingPreviewId(h.pending_preview_id)
       setLimits(h.limits || {})
       setOrders(o)
     } catch (err) {
-      if ((err as ApiError).status === 401) {
-        sessionStorage.removeItem('twiggy_token')
-        setToken(null)
-      } else {
+      if (initialToken() === t) {
         setError(friendlyError(err))
       }
     } finally {
@@ -92,20 +123,12 @@ export default function App() {
         /* ignore network errors on logout */
       }
     }
-    sessionStorage.removeItem('twiggy_token')
-    setToken(null)
-    setProfile(null)
-    setTurns([])
-    setLimits({})
-    setCart(defaultCart)
-    setOrders([])
-    setRestaurantsCache([])
-    setError('')
-    setNotice('')
+    if (initialToken() === token) clearSession()
   }
 
   const auth = (value: string) => {
-    sessionStorage.setItem('twiggy_token', value)
+    sessionStorage.setItem(SESSION_TOKEN_KEY, value)
+    setSessionExpired(false)
     setToken(value)
     setView('discover')
   }
@@ -117,9 +140,11 @@ export default function App() {
       request<Order[]>('/api/orders', token),
       request<ChatHistory>('/api/chat/history', token),
     ])
+    if (initialToken() !== token) return
     setCart(c)
     setOrders(o)
     setTurns(h.turns)
+    setPendingPreviewId(h.pending_preview_id)
     setLimits(h.limits || {})
   }
 
@@ -139,6 +164,7 @@ export default function App() {
     )
     try {
       const result = await streamChat(token, message, previewId, (event, data) => {
+        if (initialToken() !== token) return
         if (event === 'delta') setStreamText((v) => v + (data as { text: string }).text)
         if (event === 'tool_start' || event === 'tool_end') {
           setLiveEvents((v) => {
@@ -150,22 +176,27 @@ export default function App() {
         }
         if (event === 'cart') setCart(data as Cart)
       })
+      if (initialToken() !== token) return
       completed = true
       setStreamText('')
       if (result.error) setError(friendlyError(new ApiError(200, result.error.code, result.error.message)))
       await refresh()
     } catch (err) {
-      setError(friendlyError(err))
-      try {
-        await refresh()
-      } catch {
-        /* ignore refresh error */
+      if (initialToken() === token) {
+        setError(friendlyError(err))
+        try {
+          await refresh()
+        } catch {
+          /* ignore refresh error */
+        }
+        if (!completed && message === input) setInput(message)
       }
-      if (!completed && message === input) setInput(message)
     } finally {
-      if (timer.current) clearTimeout(timer.current)
-      setBusy(false)
-      setLiveEvents([])
+      if (initialToken() === token) {
+        if (timer.current) clearTimeout(timer.current)
+        setBusy(false)
+        setLiveEvents([])
+      }
     }
   }
 
@@ -201,6 +232,7 @@ export default function App() {
     try {
       await request('/api/chat/new', token, { method: 'POST' })
       setTurns([])
+      setPendingPreviewId(null)
       setLimits({})
       setInput('')
       setView('chat')
@@ -230,6 +262,11 @@ export default function App() {
     setProfile(saved)
     setInvalidatedPreview(turns.at(-1)?.preview?.preview_id || null)
     setNotice('Preferences saved.')
+    try {
+      await refresh()
+    } catch {
+      if (initialToken() === token) setError('Preferences saved. The cart could not be refreshed.')
+    }
   }
 
   const track = async (id: string) => {
@@ -260,12 +297,13 @@ export default function App() {
     }
   }
 
-  if (!token) return <AuthView onAuth={auth} />
+  if (!token) return <AuthView onAuth={auth} sessionExpired={sessionExpired} />
 
   const pending = [...turns].reverse().find((t) => t.preview)?.preview
   const pendingVisible = Boolean(
     pending &&
       turns.at(-1)?.preview?.preview_id === pending.preview_id &&
+      pendingPreviewId === pending.preview_id &&
       pending.preview_id !== invalidatedPreview &&
       new Date(pending.expires_at) > new Date(),
   )
@@ -274,7 +312,9 @@ export default function App() {
     setView(v)
     setMobileMenu(false)
     setMobileCart(false)
-    if (v === 'orders') void refresh()
+    if (v === 'orders') void refresh().catch((err) => {
+      if (initialToken() === token) setError(friendlyError(err))
+    })
   }
 
   const itemCount = cart.lines.reduce((acc, line) => acc + line.quantity, 0)
@@ -472,7 +512,7 @@ export default function App() {
                 <strong className="tabular">
                   {itemCount} {itemCount === 1 ? 'item' : 'items'} · {money(cart.totals.total_paise)}
                 </strong>
-                <small>{cart.eta_minutes ? `Est. ${cart.eta_minutes} min` : 'Ready to review'}</small>
+                <small>{cart.eta_minutes !== null ? estimateLabel(cart.eta_minutes, cart.eta_origin) : 'Ready to review'}</small>
               </div>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => setMobileCart(true)}>
                 View cart

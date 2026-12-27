@@ -22,6 +22,7 @@ import {
   friendlyError,
   rupees,
 } from '../api'
+import { estimateLabel } from '../delivery'
 import type { Cart, CatalogueQuery, Dish, MenuView, Profile, Restaurant } from '../types'
 import { VegMark } from './Icons'
 
@@ -191,7 +192,7 @@ export function DiscoverView({
           <div className="dish-item-sub">
             {showRestaurantName && rName && <span>{rName}</span>}
             {dish.cuisine && <span>{dish.cuisine}</span>}
-            <span className="tabular">{dish.eta_minutes} min</span>
+            <span className="tabular">{estimateLabel(dish.eta_minutes, dish.eta_origin)}</span>
             {!dish.is_available && <span className="status-tag closed">Closed</span>}
           </div>
 
@@ -508,7 +509,7 @@ export function DiscoverView({
 
                     <div className="rest-card-meta tabular">
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        <Clock3 size={13} /> {r.eta_minutes} min
+                        <Clock3 size={13} /> {estimateLabel(r.eta_minutes, r.eta_origin)}
                       </span>
                       <span>·</span>
                       <span>From {rupees(r.min_price)}</span>

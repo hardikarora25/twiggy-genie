@@ -14,7 +14,7 @@ Include failed and timed out tasks in the denominator. Report passed / attempted
 - Regression test and rerun evidence
 - Remaining limitations
 
-No results recorded yet.
+The [live evaluation report](EVAL_REPORT.md) records observed failures, fixes and reruns.
 
 ## Reproducible live runner
 

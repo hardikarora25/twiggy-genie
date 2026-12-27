@@ -79,10 +79,12 @@ The signed-in submission form shows **Sunday, 27 December 2026 at 11:59 p.m. IST
 
 ## Current implementation audit
 
+See the [final reliability audit](FINAL_AUDIT.md) for detailed test evidence, production status and remaining gaps.
+
 | Area | Current coverage and remaining gap |
 | --- | --- |
 | Auth and evaluator access | Signup, login, profiles, per-user carts and orders, and the evaluator token contract are implemented. REST and MCP tests cover distinct evaluator users, expired and revoked tokens, and cross-user order access. |
 | Commerce and checkout | Catalogue seed, filters, menus, cart edits, pricing, preview, order placement, tracking, history and cancellation are implemented. Address-specific ETA requires coordinates. A text-only address uses the city-average estimate. |
-| MCP and Genie | All eight tools at `/mcp` are tested locally with the official Python SDK over HTTP. Genie supports chat, multi-turn edits, clarification and staged approval over MCP. The React web UI is implemented and tested locally. Public deployment remains pending. |
-| Guardrails | REST and MCP enforce stored diet, allergens and budget. Checkout supports stricter request limits and a separate approval above ₹2,000. The MCP menu omits free-form descriptions. Genie filters tool data, applies turn limits and controls consent in Python. Broader evaluation on the official intents is pending. |
-| Evals and engineering | Local tests, setup docs and an AI usage log exist. The live 25-intent runner and measured README results are complete. Final hosted evaluator instructions remain pending. Public repository and live deployment are unverified. |
+| MCP and Genie | All eight tools at `/mcp` were verified with the official Python SDK locally and on Render. Genie supports chat, multi-turn edits, clarification and staged approval over MCP. The Vercel frontend is public. |
+| Guardrails | REST and MCP enforce stored diet, allergens and budget. Checkout supports stricter request limits and a separate approval above ₹2,000. The MCP menu omits free-form descriptions. Genie filters tool data, applies turn limits and controls consent in Python. |
+| Evals and engineering | The reproducible 25-intent live run and measured README results are complete. The public repository, frontend, backend and hosted evaluator instructions are available. The final audit patch is local. |

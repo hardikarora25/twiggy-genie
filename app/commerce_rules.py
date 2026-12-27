@@ -70,6 +70,8 @@ def respects_diet(dish: Dish, diet: str) -> bool:
 
 
 def respects_allergens(dish: Dish, excluded: set[str]) -> bool:
+    if dish.allergens is None or any(not isinstance(label, str) or not label.strip() for label in dish.allergens):
+        return False
     if not excluded:
         return True
     labels = allergen_keys(dish.allergens)

@@ -9,14 +9,15 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, Response
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from starlette.concurrency import run_in_threadpool
 
 from app import db
-from app.auth import ActiveSession, Database, bearer
-from app.commerce_rules import CommerceError
+from app.auth import ActiveSession, Database, bearer, token_digest
+from app.commerce_rules import CommerceError, commerce_now
 from app.genie import TURN_TIMEOUT, Message, Turn
-from app.models import Conversation
+from app.models import Cart, CheckoutConfirmation, Conversation, Profile
 
 router = APIRouter(prefix="/api/chat", tags=["Genie"])
 Credentials = Annotated[HTTPAuthorizationCredentials, Depends(bearer)]
@@ -26,8 +27,26 @@ Credentials = Annotated[HTTPAuthorizationCredentials, Depends(bearer)]
 def history(session: ActiveSession, database: Database, response: Response):
     response.headers["Cache-Control"] = "no-store"
     row = database.get(Conversation, session.user_id)
+    pending_id = None
+    if row and row.pending:
+        valid = database.scalar(
+            select(CheckoutConfirmation.digest)
+            .join(Cart, Cart.owner_id == CheckoutConfirmation.owner_id)
+            .join(Profile, Profile.user_id == CheckoutConfirmation.owner_id)
+            .where(
+                CheckoutConfirmation.digest == token_digest(row.pending["confirmation_id"]),
+                CheckoutConfirmation.owner_id == session.user_id,
+                CheckoutConfirmation.cart_revision == Cart.revision,
+                CheckoutConfirmation.profile_revision == Profile.checkout_revision,
+                CheckoutConfirmation.consumed_at.is_(None),
+                CheckoutConfirmation.invalidated_at.is_(None),
+                CheckoutConfirmation.expires_at > commerce_now(),
+            )
+        )
+        if valid:
+            pending_id = row.pending["preview_id"]
     return {"turns": row.turns if row else [], "limits": row.limits if row else {},
-            "pending_preview_id": row.pending["preview_id"] if row and row.pending else None}
+            "pending_preview_id": pending_id}
 
 
 @router.post("/new")

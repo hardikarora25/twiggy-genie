@@ -27,6 +27,20 @@ RESTAURANT_DISCOVERY = re.compile(
     r"|(?:show(?: me)?|list|find|browse) (?:some |any |the )?(?:open )?restaurants?"
     r"(?: (?:open|near me|for delivery|right now))?"
 )
+ALLERGY_LABELS = {"मूंगफली": "peanut", "दूध": "dairy", "अंडा": "egg",
+                  "अंडे": "egg", "moongfali": "peanut"}
+ALLERGY_MARKER = r"\b(?:allerg(?:ic|y|ies) to|allerg(?:y|ies)\s*:)"
+ALLERGY_CLAUSE = re.compile(
+    ALLERGY_MARKER + r"\s*(?P<english>[^.!?;।]+?)(?=" + ALLERGY_MARKER + r"|[.!?;।]|$)"
+    r"|(?:mujhe |मुझे )(?P<indic>[^.!?;।]+?)(?: se allergy\b| से एलर्जी)"
+)
+ALLERGY_LIST_END = re.compile(
+    r"(?:,|\band\b)\s*(?:please |then )?(?:i\b|show\b|find\b|add\b|order\b|suggest\b|recommend\b)"
+    r"|\b(?:so|can you|please|under|below|within|up to|max|budget)\b"
+    r"|\bin (?:my|the|this) (?:food|meal|dish|order)\b", re.I,
+)
+EXCLUSION_CLAUSE = re.compile(r"\b(?:no|without|avoid|exclude)\s+(?P<labels>[^.!?;।]+)")
+ALLERGY_SEPARATOR = re.compile(r"[,/&]|\b(?:and|or|aur)\b|और|या")
 AMOUNT = re.compile(
     r"(?P<prefix>under|below|less than|up to|at most|budget(?: of| is)?|within|max(?:imum)?|"
     r"बजट|से कम)?\s*(?P<currency>₹|rs\.?|inr)?\s*(?P<price>\d+(?:\.\d{1,2})?)"
@@ -37,7 +51,10 @@ AMOUNT = re.compile(
 def language(text):
     if re.search("[\u0900-\u097f]", text):
         return 1
-    return 2 if re.search(r"\b(mujhe|karo|kar|do na|hai|chahiye|kardo|haan|nahi|dikhao|kuch|batao)\b", text) else 0
+    return 2 if re.search(
+        r"\b(mujhe|karo|kar|do na|hai|chahiye|kardo|haan|nahi|dikhao|kuch|batao|daal do|mangao|hatao|badal do)\b",
+        text,
+    ) else 0
 
 
 def for_model(data):
@@ -65,6 +82,27 @@ def tighter(first: CheckoutLimits, second: CheckoutLimits) -> CheckoutLimits:
     )
 
 
+def explicit_allergens(text: str) -> set[str]:
+    clauses = [c["english"] or c["indic"] for c in ALLERGY_CLAUSE.finditer(text)]
+    for match in EXCLUSION_CLAUSE.finditer(text):
+        content = ALLERGY_LIST_END.split(match["labels"], maxsplit=1)[0]
+        first, *others = ALLERGY_SEPARATOR.split(content)
+        # A multi-label exclusion starting with a known allergen is an allergy list.
+        first = ALLERGY_LABELS.get(first.strip(), first.strip())
+        if others and first in ALLERGENS | ALLERGEN_ALIASES.keys() | {"nuts"}:
+            clauses.append(content)
+    result = set()
+    for clause in clauses:
+        content = ALLERGY_LIST_END.split(clause, maxsplit=1)[0]
+        labels = [part.strip() for part in ALLERGY_SEPARATOR.split(content)]
+        try:
+            result.update(exclusions(ALLERGY_LABELS.get(label, label) for label in labels if label))
+        except CommerceError:
+            raise CommerceError(422, "unknown_allergen",
+                                "I couldn't verify every allergy in that list. Which allergens should I exclude?") from None
+    return result
+
+
 def parse_limits(text: str) -> CheckoutLimits:
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text.lower())
     result = CheckoutLimits()
@@ -83,8 +121,9 @@ def parse_limits(text: str) -> CheckoutLimits:
         result.diet = "veg"
     elif "eggetarian" in text:
         result.diet = "eggetarian"
+    result.exclude_allergens = sorted(explicit_allergens(text))
     if re.search(r"\b(no|without|allerg\w*|avoid|free|bina|exclude|mat|nahi)\b|बिना|एलर्जी|नहीं", text):
-        for word, label in {"मूंगफली": "peanut", "दूध": "dairy", "अंड": "egg", "moongfali": "peanut"}.items():
+        for word, label in ALLERGY_LABELS.items():
             if word in text:
                 result.exclude_allergens.append(label)
         for key in ALLERGENS | ALLERGEN_ALIASES.keys() | {"nuts"}:
@@ -92,4 +131,5 @@ def parse_limits(text: str) -> CheckoutLimits:
                 result.exclude_allergens.append(key)
         if not result.exclude_allergens and re.search(r"\ballerg\w*|एलर्जी", text):
             raise CommerceError(422, "unknown_allergen", "Which catalogue allergen should I exclude?")
+        result.exclude_allergens = sorted(exclusions(result.exclude_allergens))
     return result

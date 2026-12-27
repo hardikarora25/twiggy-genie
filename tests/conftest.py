@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.schema import CreateSchema, DropSchema
 
-from app import db, mcp_server
+from app import chat_api, db, mcp_server
 from app.models import Restaurant, Dish
 from app.db import get_db, make_engine, postgres_url
 from app.main import app
@@ -71,6 +71,7 @@ def anyio_backend():
 def now(monkeypatch):
     clock = [datetime(2026, 12, 26, 7, tzinfo=UTC)]
     monkeypatch.setattr(mcp_server, "commerce_now", lambda: clock[0])
+    monkeypatch.setattr(chat_api, "commerce_now", lambda: clock[0])
     return clock
 
 

@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { ArrowRight, CheckCircle2 } from 'lucide-react'
 import { friendlyError, request } from '../api'
+import { deliveryCoordinates, emptyCoordinates } from '../delivery'
 import { BrandLogo } from './Icons'
+import { DeliveryLocation } from './DeliveryLocation'
 
 type AuthMode = 'login' | 'signup'
 
@@ -20,17 +22,22 @@ const blankProfile = {
   diet: 'veg',
   allergens: '',
   budget: '500',
-  delivery_lat: '',
-  delivery_lng: '',
+  ...emptyCoordinates,
 }
 
-export function AuthView({ onAuth }: { onAuth: (token: string) => void }) {
-  const [mode, setMode] = useState<AuthMode>('signup')
+export function AuthView({ onAuth, sessionExpired = false }: {
+  onAuth: (token: string) => void
+  sessionExpired?: boolean
+}) {
+  const [mode, setMode] = useState<AuthMode>(sessionExpired ? 'login' : 'signup')
   const [fields, setFields] = useState(blankProfile)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(sessionExpired ? 'Your session expired. Please sign in again.' : '')
   const [busy, setBusy] = useState(false)
 
-  const update = (name: keyof typeof fields, value: string) => setFields({ ...fields, [name]: value })
+  const update = (name: keyof typeof fields, value: string) => setFields((current) => ({
+    ...current, [name]: value,
+    ...((name === 'address' || name === 'city') && current[name] !== value ? emptyCoordinates : {}),
+  }))
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -51,9 +58,7 @@ export function AuthView({ onAuth }: { onAuth: (token: string) => void }) {
                 .map((v) => v.trim())
                 .filter(Boolean),
               budget: Number(fields.budget),
-              ...(fields.delivery_lat && fields.delivery_lng
-                ? { delivery_lat: Number(fields.delivery_lat), delivery_lng: Number(fields.delivery_lng) }
-                : {}),
+              ...deliveryCoordinates(fields),
             }
       const data = await request<{ token: string }>(`/api/auth/${mode}`, null, {
         method: 'POST',
@@ -193,6 +198,13 @@ export function AuthView({ onAuth }: { onAuth: (token: string) => void }) {
                     placeholder="Street, area, landmark"
                   />
                 </label>
+
+                <DeliveryLocation
+                  key={JSON.stringify([fields.address, fields.city])}
+                  value={fields}
+                  onChange={(coordinates) => setFields((current) => ({ ...current, ...coordinates }))}
+                  disabled={busy}
+                />
 
                 <div className="form-grid">
                   <label className="field">

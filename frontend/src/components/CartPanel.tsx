@@ -1,5 +1,6 @@
 import { ArrowRight, Clock3, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
 import { money, rupees } from '../api'
+import { estimateLabel } from '../delivery'
 import type { Cart, Profile, Restaurant } from '../types'
 
 type CartPanelProps = {
@@ -152,7 +153,7 @@ export function CartPanel({
               {cart.eta_minutes !== null && (
                 <div className="eta-pill tabular">
                   <Clock3 size={15} />
-                  <span>Estimated delivery in {cart.eta_minutes} min</span>
+                  <span>{estimateLabel(cart.eta_minutes, cart.eta_origin)}</span>
                 </div>
               )}
 

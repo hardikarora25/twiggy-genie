@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { friendlyError } from '../api'
+import { deliveryCoordinates, emptyCoordinates } from '../delivery'
 import type { Profile } from '../types'
+import { DeliveryLocation } from './DeliveryLocation'
 
 const diets = [
   { value: 'veg', label: 'Vegetarian' },
@@ -29,6 +31,9 @@ export function ProfileView({
     delivery_lng: profile.delivery_lng?.toString() || '',
   })
   const [busy, setBusy] = useState(false)
+  const updateAddress = (field: 'city' | 'address', value: string) => setForm((current) => ({
+    ...current, [field]: value, ...(value !== current[field] ? emptyCoordinates : {}),
+  }))
 
   const parsedAllergens = form.allergens
     .split(',')
@@ -55,8 +60,7 @@ export function ProfileView({
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean),
-        delivery_lat: form.delivery_lat ? Number(form.delivery_lat) : null,
-        delivery_lng: form.delivery_lng ? Number(form.delivery_lng) : null,
+        ...deliveryCoordinates(form),
       })
     } catch (err) {
       onError(friendlyError(err))
@@ -76,7 +80,7 @@ export function ProfileView({
         <div className="form-grid">
           <label className="field">
             Delivery city
-            <input required value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+            <input required value={form.city} onChange={(e) => updateAddress('city', e.target.value)} />
           </label>
           <label className="field">
             Budget (₹)
@@ -96,7 +100,7 @@ export function ProfileView({
           <input
             required
             value={form.address || ''}
-            onChange={(e) => setForm({ ...form, address: e.target.value })}
+            onChange={(e) => updateAddress('address', e.target.value)}
             placeholder="Street, area, landmark"
           />
         </label>
@@ -134,34 +138,12 @@ export function ProfileView({
           </div>
         </div>
 
-        <div className="form-grid">
-          <label className="field">
-            <span>
-              Latitude <span className="hint">(optional)</span>
-            </span>
-            <input
-              type="number"
-              step="any"
-              value={form.delivery_lat}
-              onChange={(e) => setForm({ ...form, delivery_lat: e.target.value })}
-            />
-          </label>
-          <label className="field">
-            <span>
-              Longitude <span className="hint">(optional)</span>
-            </span>
-            <input
-              type="number"
-              step="any"
-              value={form.delivery_lng}
-              onChange={(e) => setForm({ ...form, delivery_lng: e.target.value })}
-            />
-          </label>
-        </div>
-
-        <p style={{ fontSize: '0.78rem', color: 'var(--muted)', margin: 0 }}>
-          Supply both latitude and longitude for distance-based delivery ETA; otherwise the city average is used.
-        </p>
+        <DeliveryLocation
+          key={JSON.stringify([form.address, form.city])}
+          value={form}
+          onChange={(coordinates) => setForm((current) => ({ ...current, ...coordinates }))}
+          disabled={busy}
+        />
 
         <div>
           <button type="submit" disabled={busy} className="btn btn-primary">

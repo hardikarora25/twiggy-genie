@@ -7,14 +7,19 @@ import time
 from urllib.request import urlopen
 from pathlib import Path
 
-from app import db, mcp_server
+from app import chat_api, db, mcp_server
 from app.seed import seed_catalogue
 
 
 def test_browser_workflow(http_server, monkeypatch):
     monkeypatch.setattr(mcp_server, "commerce_now", lambda: datetime.now(UTC))
+    monkeypatch.setattr(chat_api, "commerce_now", lambda: datetime.now(UTC))
     with db.session_factory()() as session:
         assert seed_catalogue(session, Path('data/raw')) == (120, 3000)
+    run_browser(http_server)
+
+
+def run_browser(http_server, script_env=None):
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
@@ -33,7 +38,8 @@ def test_browser_workflow(http_server, monkeypatch):
                 time.sleep(0.1)
         else:
             raise AssertionError('Vite did not start')
-        result = subprocess.run(['node', 'frontend/e2e.mjs'], env=os.environ | {'TWIGGY_TEST_WEB_BASE': web},
+        result = subprocess.run(['node', 'frontend/e2e.mjs'],
+                                env=os.environ | {'TWIGGY_TEST_WEB_BASE': web} | (script_env or {}),
                                 text=True, capture_output=True, timeout=220)
     finally:
         process.terminate()

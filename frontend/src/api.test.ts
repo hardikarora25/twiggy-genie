@@ -13,6 +13,7 @@ import {
   money,
   request,
   rupees,
+  SESSION_EXPIRED,
   streamChat,
 } from './api'
 
@@ -77,6 +78,31 @@ describe('API transport', () => {
     await expect(streamChat('token', 'hi', undefined, () => {})).rejects.toBeInstanceOf(ApiError)
     expect(money(30000)).toContain('300')
     expect(rupees(450)).toContain('450')
+  })
+
+  it('handles CRLF split across stream chunks', async () => {
+    const encoder = new TextEncoder()
+    const chunks = ['event: done\r\ndata: {"reply":"Ready"}\r', '\n\r', '\n']
+    const body = new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(encoder.encode(chunk))
+        controller.close()
+      },
+    })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body)))
+    await expect(streamChat('token', 'hello', undefined, () => {})).resolves.toMatchObject({ reply: 'Ready' })
+  })
+
+  it('expires only the current authenticated session on a 401', async () => {
+    const dispatchEvent = vi.fn()
+    vi.stubGlobal('window', { dispatchEvent })
+    vi.stubGlobal('sessionStorage', { getItem: () => 'current-token' })
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(new Response('{}', { status: 401 }))))
+    await expect(request('/api/auth/login', null)).rejects.toMatchObject({ status: 401 })
+    await expect(request('/api/cart', 'old-token')).rejects.toMatchObject({ status: 401 })
+    expect(dispatchEvent).not.toHaveBeenCalled()
+    await expect(streamChat('current-token', 'hi', undefined, () => {})).rejects.toMatchObject({ status: 401 })
+    expect(dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({ type: SESSION_EXPIRED }))
   })
 })
 

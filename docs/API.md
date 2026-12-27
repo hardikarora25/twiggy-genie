@@ -102,7 +102,7 @@ Use the same bearer header as the commerce API. Each account has one conversatio
 | --- | --- |
 | `POST /api/chat` | JSON with required `message` (1–1,500 characters), optional `preview_id` UUID, `limits` and `reset_limits` boolean. |
 | `POST /api/chat/stream` | Same request, with an SSE response. Read using an authenticated streaming POST. |
-| `GET /api/chat/history` | Last 50 `turns` in chronological order, active `limits` and nullable `pending_preview_id`. Historical previews can expire or become stale. |
+| `GET /api/chat/history` | Last 50 `turns` in chronological order, active `limits` and nullable `pending_preview_id`. Only an active, unexpired confirmation for the current cart and profile revisions is returned as pending. Historical previews stay available for reference. |
 
 A completed turn contains `reply`, ordered `events` with tool names and outcomes, the latest MCP `cart` snapshot, active `limits` and provider `usage` when available. Possible additional fields are `options` (menu dishes), `preview`, `order` and `error` with `code` and `message`. Money in cart, limits and checkout is in paise. Dish prices are rupees. A failed transport may leave the cart unknown or stale. Refresh the cart and order history before repeating an edit or checkout.
 
